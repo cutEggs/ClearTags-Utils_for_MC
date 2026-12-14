@@ -1,9 +1,74 @@
-# Example Mod
+<p align="center">
+  <img src="mod.png" alt="ClearTags Logo" width="128" />
+</p>
 
-## Setup
+# ClearTags
 
-For setup instructions, please see the [Fabric Documentation page](https://docs.fabricmc.net/develop/getting-started/creating-a-project#setting-up) related to the IDE that you are using.
+一款為 **Minecraft 26.3（Fabric）** 打造的純用戶端增強模組，提供全同步範圍清晰 2D 名牌、裝備與附魔顯示、距離漸變追蹤線、動態骨架、自動跑步以及可自訂的指令快捷選單與輪盤。
+
+---
+
+## 環境需求
+
+| 項目 | 版本需求 |
+| :--- | :--- |
+| **Minecraft** | `26.3` |
+| **Fabric Loader** | `>= 0.20.1` |
+| **Fabric API** | `26.3` 對應版本（開發版使用 `0.169.0+26.3`） |
+| **Java** | **Java 25** |
+
+---
+
+## 主要功能
+
+### 1. 名牌與視覺資訊（設定介面第 1 頁）
+* **清晰 2D 投影名牌**：透過 3D→2D HUD 投影繪製，突破原版 64 格名字距離限制，只要玩家位於伺服器實體追蹤範圍內皆保持銳利顯示，並自動隱藏原版玩家名牌避免重疊。
+* **固定 6 格裝備與手持顯示**：依序於名牌上方對齊顯示 `副手`、`頭盔`、`胸甲`、`護腿`、`靴子`、`主手`（含耐久條，空欄位透明不擋視線）。
+* **附魔縮寫**：於裝備圖示上方顯示精簡附魔縮寫（如 `P4`、`S5`、`U3`、`M`、`WB3`，詛咒類以紅字標示）。
+* **玩家狀態資訊**：支援獨立開關 `Gamemode`（`[S]/[C]/[A]/[SP]`）、`Ping` 延遲與 `HP`（含吸收量並依血量變色）。
+* **距離自動縮放（含 GUI Scale 標準化與 FOV 補償）**：提供完全獨立的 **近身尺寸** 與 **遠距尺寸** 滑桿（`15% ～ 300%`），亦可切換為固定尺寸。
+* **追蹤線 Tracer**：從畫面準星拉直線至玩家身體中心，依距離平滑漸變 **紅（近）→ 黃（中）→ 綠（遠）**，並支援身後與視野外方向指示。
+* **玩家骨架（Skeleton）**：即時同步走動、蹲下、騎乘、游泳／鞘翅動作與視線朝向指示。
+* **顯示自己名牌**：開啟後在 **Freecam** 或 **F5 第三人稱** 下可看到自己本體的名牌（第一人稱自動隱藏，且 Tracer 不會連到自己）。
+* **過濾假人（AntiBot）**：過濾常見 Citizens NPC（UUID v2）、不在 Tab 清單或含異常格式名稱的假玩家。
+
+### 2. 實用功能與指令快捷（設定介面第 2 頁）
+* **自動跑步（Auto Toggle Sprint）**：按前進即可自動維持疾跑（含水下游泳疾跑），完整遵守原版飢餓、潛行、進食與撞牆判定。
+* **指令快捷選單（4×3 共 12 格）**：
+  * **左鍵**：立即執行指令並關閉介面（支援 `/home`、`home` 或 `chat:訊息`）。
+  * **右鍵**（或點擊空白 `+` 格／開啟編輯模式）：自訂顯示名稱、執行指令與原版物品圖示（支援即時圖示預覽與「一鍵套用目前手持物品」）。
+  * **中鍵**：快速刪除該快捷格。
+* **指令快捷輪盤**：按住熱鍵以透明浮層呼出圓形輪盤，拖動滑鼠選取後放開熱鍵即可秒速執行指令，移回中央或按右鍵即取消。
+
+---
+
+## 預設快捷鍵
+
+所有按鍵皆可在遊戲內「選項 → 控制 → 按鍵綁定 → **ClearTags 名牌與快捷**」中自訂：
+
+| 預設按鍵 | 功能 |
+| :---: | :--- |
+| **`N`** | 快速開關 ClearTags 總開關 |
+| **`K`** | 開啟 ClearTags 雙頁設定介面 |
+| **`G`** | 開啟 4×3 指令快捷選單（管理／編輯／執行） |
+| **`X`**（按住） | 呼出指令快捷輪盤（拖動選取、放開執行） |
+
+設定檔與快捷指令會自動儲存於 `.minecraft/config/cleartags.json`。
+
+---
+
+## 從原始碼建置
+
+需要安裝 **JDK 25**：
+
+```powershell
+.\gradlew.bat build
+```
+
+編譯完成後的模組檔案位於 `build/libs/cleartags-1.0.0.jar`。
+
+---
 
 ## License
 
-This template is available under the CC0 license. Feel free to learn from it and incorporate it in your own projects.
+MIT License
