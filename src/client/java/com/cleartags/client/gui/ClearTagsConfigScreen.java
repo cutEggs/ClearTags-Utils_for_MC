@@ -150,7 +150,7 @@ public class ClearTagsConfigScreen extends Screen {
         this.addRenderableWidget(
             Button.builder(Component.translatable("button.cleartags.open_shortcuts"), btn -> {
                 if (this.minecraft != null) {
-                    this.minecraft.setScreenAndShow(new CommandShortcutScreen(this));
+                    this.minecraft.gui.setScreen(new CommandShortcutScreen(this));
                 }
             }).bounds(leftX, y, fullW, buttonH).build()
         );
@@ -159,7 +159,7 @@ public class ClearTagsConfigScreen extends Screen {
     private void switchPage(int newPage) {
         int clamped = Math.max(0, Math.min(TOTAL_PAGES - 1, newPage));
         if (clamped != this.currentPage && this.minecraft != null) {
-            this.minecraft.setScreenAndShow(new ClearTagsConfigScreen(this.parent, clamped));
+            this.minecraft.gui.setScreen(new ClearTagsConfigScreen(this.parent, clamped));
         }
     }
 
@@ -202,7 +202,7 @@ public class ClearTagsConfigScreen extends Screen {
     public void onClose() {
         ClearTagsConfig.save();
         if (this.minecraft != null) {
-            this.minecraft.setScreenAndShow(this.parent);
+            this.minecraft.gui.setScreen(this.parent);
         }
     }
 

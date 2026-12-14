@@ -23,16 +23,36 @@ public class RadialShortcutScreen extends Screen {
     private static final int NODE_W = 54;
     private static final int NODE_H = 44;
 
+    private static RadialShortcutScreen activeScreen;
+
     private final KeyMapping wheelKey;
     private final List<CommandShortcut> activeShortcuts = new ArrayList<>();
 
     private int hoveredSlice = -1;
     private boolean executed = false;
 
+    public static boolean isOpen() {
+        return activeScreen != null;
+    }
+
     public RadialShortcutScreen(KeyMapping wheelKey) {
         super(Component.translatable("screen.cleartags.radial.title"));
         this.wheelKey = wheelKey;
         refreshShortcuts();
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        activeScreen = this;
+    }
+
+    @Override
+    public void removed() {
+        if (activeScreen == this) {
+            activeScreen = null;
+        }
+        super.removed();
     }
 
     private void refreshShortcuts() {
@@ -190,11 +210,21 @@ public class RadialShortcutScreen extends Screen {
     private void confirmAndClose() {
         if (executed) return;
         executed = true;
+        if (activeScreen == this) {
+            activeScreen = null;
+        }
         Minecraft mc = this.minecraft != null ? this.minecraft : Minecraft.getInstance();
+        boolean stopMoving = false;
         if (hoveredSlice >= 0 && hoveredSlice < activeShortcuts.size()) {
-            CommandShortcutScreen.executeShortcut(mc, activeShortcuts.get(hoveredSlice));
+            CommandShortcut target = activeShortcuts.get(hoveredSlice);
+            stopMoving = target.stopMovingAfterCommand;
+            CommandShortcutScreen.executeShortcut(mc, target);
         } else {
-            mc.setScreenAndShow(null);
+            mc.gui.setScreen(null);
+        }
+        // Re-sync physically held movement keys unless this shortcut requested stopping movement
+        if (!stopMoving) {
+            KeyMapping.setAll();
         }
     }
 
@@ -237,8 +267,12 @@ public class RadialShortcutScreen extends Screen {
     @Override
     public void onClose() {
         this.executed = true;
+        if (activeScreen == this) {
+            activeScreen = null;
+        }
         if (this.minecraft != null) {
-            this.minecraft.setScreenAndShow(null);
+            this.minecraft.gui.setScreen(null);
+            KeyMapping.setAll();
         }
     }
 }

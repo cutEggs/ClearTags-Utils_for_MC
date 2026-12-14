@@ -1,0 +1,64 @@
+# ClearTags (Minecraft 26.3 Fabric Client Mod) — Agent Project Guide
+
+This document provides persistent context for AI agents working in this repository.
+
+## 1. Environment & Build Toolchain
+- **Minecraft Version**: `26.3` (unobfuscated official Mojang mappings natively — no Yarn mappings)
+- **Mod Loader**: Fabric Loader `0.20.1` (`>=0.20.1`), Fabric API `0.169.0+26.3`, Fabric Loom `1.19-SNAPSHOT` (`net.fabricmc.fabric-loom`)
+- **Gradle**: Gradle `9.8.2` wrapper (`./gradlew.bat`)
+- **Java Version**: **Java 25** (`sourceCompatibility` / `targetCompatibility` / Mixin `compatibilityLevel: JAVA_25`)
+  - On this Windows machine, the system `PATH` Java shim may point to JDK 27, so always set `JAVA_HOME` to JDK 25 when building:
+    ```powershell
+    $env:JAVA_HOME = "C:\Program Files\Java\jdk-25.0.2"
+    $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
+    .\gradlew.bat --no-daemon build
+    ```
+- **Output Artifact**: `build/libs/cleartags-1.0.0.jar` (pure client-side mod, `"environment": "client"` in `fabric.mod.json`)
+- **Source Layout**: Split environment source sets (`src/client/java`, `src/client/resources`, `src/main/resources`). All mod Java code lives under `src/client/java/com/cleartags/client/`.
+
+## 2. Critical Minecraft 26.3 API Notes (Avoid Stale 1.20/1.21 APIs!)
+Minecraft 26.x introduced major breaking changes compared to 1.21.4 and earlier:
+- **No Obfuscation / Mojmap Native**: Use `implementation` (not `modImplementation`) in `build.gradle`.
+- **Resource Identifiers**: `net.minecraft.resources.Identifier` (`Identifier.fromNamespaceAndPath(...)`, `Identifier.tryParse(...)`), replacing `ResourceLocation`.
+- **SDL3 Input Constants**:
+  - `org.lwjgl.glfw.GLFW` is NOT on the classpath. Use `com.mojang.blaze3d.platform.InputConstants` (`InputConstants.Type.KEYBOARD`, `InputConstants.KEY_N`, `InputConstants.isKeyDown(int)`).
+  - **CRITICAL**: Mouse button codes follow SDL3 (`MOUSE_BUTTON_LEFT = 1`, `MOUSE_BUTTON_MIDDLE = 2`, `MOUSE_BUTTON_RIGHT = 3`), NOT GLFW's `0/1/2`! Always use `InputConstants.MOUSE_BUTTON_*` constants.
+- **HUD & GUI Rendering**:
+  - Use `HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, ...)` instead of `HudRenderCallback`.
+  - Draw via `GuiGraphicsExtractor` (`fill`, `outline`, `text`, `centeredText`, `item`, `itemDecorations`, `pose()` returning `Matrix3x2fStack`). All colors are **ARGB** (`0xAARRGGBB`).
+  - `Screen` uses `extractRenderState(GuiGraphicsExtractor, int, int, float)`, `extractBackground(...)`, `mouseClicked(MouseButtonEvent, boolean)`, `keyReleased(KeyEvent)`.
+  - Opening/closing screens uses `Minecraft.gui.setScreen(Screen)` and `Minecraft.gui.screen()` (**DO NOT** use `Minecraft.setScreenAndShow(Screen)` for normal UI — it calls `renderFrame(false)` and causes a 1-frame flash!).
+  - Actionbar toast uses `LocalPlayer.sendOverlayMessage(Component)`.
+- **Camera & 3D→2D Projection**:
+  - `Minecraft.getInstance().gameRenderer.mainCamera()` (NOT `getMainCamera()`).
+  - `Camera.getViewRotationMatrix(Matrix4f)` and `Camera.getViewRotationProjectionMatrix(Matrix4f)` are built directly into `Camera` (no `LevelRendererMixin` required).
+  - 26.3 uses Reverse-Z (`Projection.getMatrix` swaps near/far), so clip points strictly by `clip.w <= 0.05f` rather than `ndcZ`.
+- **Player Rendering**:
+  - `PlayerRenderer` was renamed to `AvatarRenderer`.
+  - `AvatarRendererMixin` hooks `shouldShowName(Lnet/minecraft/world/entity/Avatar;D)Z` to hide vanilla player nametags only when ClearTags renders that player (preserving vanilla nametags on NPCs filtered by AntiBot).
+- **Keybinds**:
+  - Register via `net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(...)` with `KeyMapping.Category.register(Identifier)`.
+
+## 3. Codebase Architecture
+- `ClearTagsClient.java` — Client entrypoint, registers keybinds (`N` toggle, `K` settings, `G` shortcut grid, `X` radial wheel), `ClientTickEvents.END_CLIENT_TICK`, `HudElementRegistry`, and `shouldRenderFor(...)` (handles `enabled`, `showSelf` in Freecam/F5, and `antiBot`).
+- `config/ClearTagsConfig.java` — Gson-persisted config at `.minecraft/config/cleartags.json` (versioned via `configVersion = 0` field default so old JSONs migrate cleanly). Stores all toggles, `nearTagScale`/`farTagScale`, `autoSprint`, and 12 `CommandShortcut` slots.
+- `render/NametagHudRenderer.java` — Main 2D HUD renderer:
+  1. `PlayerSkeletonRenderer` (lowest layer, animated bones + head look ray + homogeneous near-plane clipping + 2D Liang-Barsky clip)
+  2. Distance-gradient Tracers (`Red <=6m -> Yellow 24m -> Green >=56m`, crosshair to player body center, supports offscreen/behind-camera direction, skips self)
+  3. 2D HUD Nametags (GUI-scale normalized `2.0 / window.getGuiScale()`, FOV-compensated inverse-distance scaling between independent `nearTagScale` at `<=3m` and `farTagScale` at `>=32m`, fixed 6-slot borderless equipment bar `offhand/head/chest/leg/boot/main`, enchantment abbreviations, bordered info box `PlayerID [GM] Ping HP`)
+- `render/PlayerTagData.java` — Extracts player name, gamemode tag, ping, HP+absorption color, and fixed 6-slot `ItemStack[]`.
+- `render/EnchantmentFormatter.java` — Formats `DataComponents.ENCHANTMENTS` / `STORED_ENCHANTMENTS` into compact abbreviations.
+- `render/AntiBotFilter.java` — Filters fake NPCs (UUID v2, missing `PlayerInfo`, blank/space/`§` names).
+- `gui/ClearTagsConfigScreen.java` — 2-page native settings UI:
+  - Page 1: Master switch, Auto Scale, independent Near/Far Size sliders (`15%–300%`), Items, Enchants, Gamemode, Ping, HP, AntiBot, Tracers, Skeleton, Show Self (Freecam/F5).
+  - Page 2: Auto Toggle Sprint + button to open Command Shortcuts.
+- `gui/CommandShortcutScreen.java` & `CommandShortcutEditScreen.java` — 4×3 (12-slot) command shortcut grid (`G`) with Left=run, Right=edit, Middle=delete, live item preview, "Use Held Item Icon", and per-slot `stopMovingAfterCommand` release latch.
+- `gui/RadialShortcutScreen.java` — Hold `X` transparent radial wheel that shares the shortcuts list, executes on release/left-click, cancels in center deadzone/right-click, and keeps full WASD/Jump/Sneak/Sprint movement enabled while open.
+- `mixin/AvatarRendererMixin.java` — Suppresses vanilla player nametags for players handled by ClearTags.
+- `mixin/KeyMappingMixin.java` — Implements Auto Toggle Sprint (`options.keySprint.isDown()`) and live movement key pass-through while `RadialShortcutScreen.isOpen()`.
+
+## 4. User Preferences & Conventions
+- Language: Respond to the user in **Traditional Chinese (繁體中文)**; keep both `zh_tw.json` and `en_us.json` in sync for all UI strings.
+- Zero external mod dependencies (no ModMenu / Cloth Config required — keep native Minecraft screens and Gson config).
+- Mod icon source is `mod.png` at project root, copied to `src/main/resources/assets/cleartags/icon.png`.
+- Never run `git push` unless the user explicitly asks.
