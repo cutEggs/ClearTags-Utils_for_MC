@@ -1,5 +1,6 @@
 package com.cleartags.client.gui;
 
+import com.cleartags.client.ClearTagsClient;
 import com.cleartags.client.config.ClearTagsConfig;
 import com.cleartags.client.config.ClearTagsConfig.CommandShortcut;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -173,7 +174,7 @@ public class CommandShortcutScreen extends Screen {
             // Right-click (or Left-click on empty slot / in Edit Mode) opens editor
             if (isRightClick || (isLeftClick && (editMode || slot.isEmpty()))) {
                 if (this.minecraft != null) {
-                    this.minecraft.setScreenAndShow(new CommandShortcutEditScreen(this, slotIndex));
+                    this.minecraft.gui.setScreen(new CommandShortcutEditScreen(this, slotIndex));
                 }
                 return true;
             }
@@ -189,12 +190,16 @@ public class CommandShortcutScreen extends Screen {
 
     public static void executeShortcut(Minecraft mc, CommandShortcut slot) {
         if (slot == null || slot.command == null || slot.command.isBlank()) {
-            mc.setScreenAndShow(null);
+            mc.gui.setScreen(null);
             return;
         }
 
         ClientPacketListener connection = mc.getConnection();
-        mc.setScreenAndShow(null);
+        mc.gui.setScreen(null);
+
+        if (slot.stopMovingAfterCommand) {
+            ClearTagsClient.triggerStopMoving(mc);
+        }
 
         if (connection == null) return;
         String raw = slot.command.trim();
@@ -263,7 +268,7 @@ public class CommandShortcutScreen extends Screen {
     @Override
     public void onClose() {
         if (this.minecraft != null) {
-            this.minecraft.setScreenAndShow(this.parent);
+            this.minecraft.gui.setScreen(this.parent);
         }
     }
 }

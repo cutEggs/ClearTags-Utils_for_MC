@@ -26,6 +26,7 @@
   "option.cleartags.show_skeleton": "玩家骨架",
   "option.cleartags.show_self": "顯示自己名牌 (Freecam / 第三人稱)",
   "option.cleartags.auto_sprint": "自動跑步 (Auto Toggle Sprint)",
+  "option.cleartags.stop_moving_after_command": "執行後停止移動 (Stop Moving)",
   "button.cleartags.prev_page": "< 上一頁",
   "button.cleartags.next_page": "下一頁 >",
   "button.cleartags.open_shortcuts": "開啟指令快捷選單...",

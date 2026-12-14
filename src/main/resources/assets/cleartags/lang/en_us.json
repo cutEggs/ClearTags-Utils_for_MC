@@ -26,6 +26,7 @@
   "option.cleartags.show_skeleton": "Skeleton",
   "option.cleartags.show_self": "Show Self Nametag (Freecam / F5)",
   "option.cleartags.auto_sprint": "Auto Toggle Sprint",
+  "option.cleartags.stop_moving_after_command": "Stop Moving After Command",
   "button.cleartags.prev_page": "< Prev",
   "button.cleartags.next_page": "Next >",
   "button.cleartags.open_shortcuts": "Open Command Shortcuts...",

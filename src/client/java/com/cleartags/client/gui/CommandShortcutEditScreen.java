@@ -4,6 +4,7 @@ import com.cleartags.client.config.ClearTagsConfig;
 import com.cleartags.client.config.ClearTagsConfig.CommandShortcut;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -22,6 +23,7 @@ public class CommandShortcutEditScreen extends Screen {
     private EditBox labelBox;
     private EditBox commandBox;
     private EditBox itemIdBox;
+    private boolean stopMoving;
 
     private int formLeft;
     private int formTop;
@@ -37,10 +39,11 @@ public class CommandShortcutEditScreen extends Screen {
     @Override
     protected void init() {
         CommandShortcut slot = ClearTagsConfig.get().shortcuts.get(slotIndex);
+        this.stopMoving = slot.stopMovingAfterCommand;
 
         int formW = 240;
         this.formLeft = (this.width - formW) / 2;
-        this.formTop = Math.max(40, (this.height - 190) / 2);
+        this.formTop = Math.max(32, (this.height - 214) / 2);
 
         // 1. Label EditBox
         this.labelBox = new EditBox(this.font, formLeft, formTop + 12, formW, 20, Component.translatable("field.cleartags.label"));
@@ -75,8 +78,18 @@ public class CommandShortcutEditScreen extends Screen {
                 .build()
         );
 
-        // 5. Save / Clear / Cancel buttons
-        int btnY = formTop + 150;
+        // 5. Stop Moving After Command toggle
+        this.addRenderableWidget(
+            CycleButton.onOffBuilder(this.stopMoving)
+                .create(
+                    formLeft, formTop + 144, formW, 20,
+                    Component.translatable("option.cleartags.stop_moving_after_command"),
+                    (btn, value) -> this.stopMoving = value
+                )
+        );
+
+        // 6. Save / Clear / Cancel buttons
+        int btnY = formTop + 174;
         int btnW = (formW - 12) / 3;
 
         this.addRenderableWidget(
@@ -120,6 +133,7 @@ public class CommandShortcutEditScreen extends Screen {
         slot.label = this.labelBox.getValue().trim();
         slot.command = cmd;
         slot.itemId = this.itemIdBox.getValue().trim();
+        slot.stopMovingAfterCommand = this.stopMoving;
         ClearTagsConfig.save();
         this.onClose();
     }
@@ -158,7 +172,7 @@ public class CommandShortcutEditScreen extends Screen {
     @Override
     public void onClose() {
         if (this.minecraft != null) {
-            this.minecraft.setScreenAndShow(this.parent);
+            this.minecraft.gui.setScreen(this.parent);
         }
     }
 }

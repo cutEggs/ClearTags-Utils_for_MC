@@ -48,6 +48,7 @@ public final class ClearTagsConfig {
         public String label = "";
         public String command = "";
         public String itemId = "";
+        public boolean stopMovingAfterCommand = false;
 
         public CommandShortcut() {}
 
@@ -55,6 +56,7 @@ public final class ClearTagsConfig {
             this.label = label;
             this.command = command;
             this.itemId = itemId;
+            this.stopMovingAfterCommand = false;
         }
 
         public boolean isEmpty() {

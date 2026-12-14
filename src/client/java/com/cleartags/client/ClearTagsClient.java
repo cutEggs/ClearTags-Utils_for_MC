@@ -14,9 +14,15 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
+import java.util.Set;
 
 public class ClearTagsClient implements ClientModInitializer {
     public static final String MOD_ID = "cleartags";
@@ -25,6 +31,9 @@ public class ClearTagsClient implements ClientModInitializer {
     private static KeyMapping configKey;
     private static KeyMapping shortcutKey;
     private static KeyMapping radialKey;
+
+    private static final Set<KeyMapping> latchedReleaseKeys = Collections.newSetFromMap(new IdentityHashMap<>());
+    private static int stopMoveGraceTicks = 0;
 
     @Override
     public void onInitializeClient() {
@@ -63,6 +72,8 @@ public class ClearTagsClient implements ClientModInitializer {
         ));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            tickStopMoveLatch();
+
             while (toggleKey.consumeClick()) {
                 ClearTagsConfig cfg = ClearTagsConfig.get();
                 cfg.enabled = !cfg.enabled;
@@ -75,20 +86,20 @@ public class ClearTagsClient implements ClientModInitializer {
             }
 
             while (configKey.consumeClick()) {
-                if (client.player != null) {
-                    client.setScreenAndShow(new ClearTagsConfigScreen(null));
+                if (client.player != null && client.gui.screen() == null) {
+                    client.gui.setScreen(new ClearTagsConfigScreen(null));
                 }
             }
 
             while (shortcutKey.consumeClick()) {
-                if (client.player != null) {
-                    client.setScreenAndShow(new CommandShortcutScreen(null));
+                if (client.player != null && client.gui.screen() == null) {
+                    client.gui.setScreen(new CommandShortcutScreen(null));
                 }
             }
 
             while (radialKey.consumeClick()) {
-                if (client.player != null) {
-                    client.setScreenAndShow(new RadialShortcutScreen(radialKey));
+                if (client.player != null && client.gui.screen() == null) {
+                    client.gui.setScreen(new RadialShortcutScreen(radialKey));
                 }
             }
         });
@@ -119,5 +130,61 @@ public class ClearTagsClient implements ClientModInitializer {
 
         if (cfg.antiBot && AntiBotFilter.isBot(mc, player)) return false;
         return true;
+    }
+
+    public static void triggerStopMoving(Minecraft mc) {
+        KeyMapping.releaseAll();
+        if (mc.player != null) {
+            mc.player.setSprinting(false);
+        }
+
+        latchedReleaseKeys.clear();
+        stopMoveGraceTicks = 4; // ~200ms safety buffer against stray key presses
+
+        if (mc.options != null) {
+            Options opt = mc.options;
+            KeyMapping[] moveKeys = {
+                opt.keyUp, opt.keyDown, opt.keyLeft, opt.keyRight,
+                opt.keyJump, opt.keyShift, opt.keySprint
+            };
+            for (KeyMapping key : moveKeys) {
+                key.setDown(false);
+                InputConstants.Key bound = KeyMappingHelper.getBoundKeyOf(key);
+                if (bound.getType() == InputConstants.Type.KEYBOARD && InputConstants.isKeyDown(bound.getValue())) {
+                    latchedReleaseKeys.add(key);
+                }
+            }
+        }
+    }
+
+    private static void tickStopMoveLatch() {
+        if (stopMoveGraceTicks > 0) {
+            stopMoveGraceTicks--;
+        }
+        if (latchedReleaseKeys.isEmpty()) return;
+
+        Iterator<KeyMapping> it = latchedReleaseKeys.iterator();
+        while (it.hasNext()) {
+            KeyMapping key = it.next();
+            InputConstants.Key bound = KeyMappingHelper.getBoundKeyOf(key);
+            if (bound.getType() != InputConstants.Type.KEYBOARD || !InputConstants.isKeyDown(bound.getValue())) {
+                it.remove();
+            }
+        }
+    }
+
+    public static boolean isMovementKeySuppressed(Options options, KeyMapping key) {
+        if (!isMovementKey(options, key)) return false;
+        return stopMoveGraceTicks > 0 || latchedReleaseKeys.contains(key);
+    }
+
+    public static boolean isMovementKey(Options options, KeyMapping key) {
+        return key == options.keyUp
+            || key == options.keyDown
+            || key == options.keyLeft
+            || key == options.keyRight
+            || key == options.keyJump
+            || key == options.keyShift
+            || key == options.keySprint;
     }
 }
