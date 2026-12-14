@@ -1,0 +1,30 @@
+{
+	"schemaVersion": 1,
+	"id": "cleartags",
+	"version": "${version}",
+	"name": "ClearTags",
+	"description": "Crisp 2D HUD nametags showing equipment, enchantments, gamemode, ping, and HP for Minecraft 26.3.",
+	"authors": [
+		"bpoho"
+	],
+	"license": "MIT",
+	"icon": "assets/cleartags/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.cleartags.client.ClearTagsClient"
+		]
+	},
+	"mixins": [
+		{
+			"config": "cleartags.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

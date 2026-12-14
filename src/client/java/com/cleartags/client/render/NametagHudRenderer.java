@@ -1,0 +1,369 @@
+package com.cleartags.client.render;
+
+import com.cleartags.client.ClearTagsClient;
+import com.cleartags.client.config.ClearTagsConfig;
+import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix3x2fStack;
+import org.joml.Matrix4f;
+import org.joml.Vector2f;
+import org.joml.Vector4f;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+public final class NametagHudRenderer {
+    private static final int BOX_BG_COLOR = 0xAA000000;
+    private static final int BOX_BORDER_COLOR = 0xFFFFFFFF;
+    private static final int TEXT_COLOR = 0xFFFFFFFF;
+
+    // Smooth tracer color gradient distances (in blocks): Red (near) -> Yellow (mid) -> Green (far)
+    private static final double TRACER_NEAR_DIST = 6.0;
+    private static final double TRACER_MID_DIST = 24.0;
+    private static final double TRACER_FAR_DIST = 56.0;
+    private static final int TRACER_ALPHA = 0xDD;
+
+    // Inverse-distance interpolation between nearTagScale (<=3m) and farTagScale (>=32m)
+    // Normalized to GUI Scale 2 so physical size stays consistent across GUI Scale 2/3/4/Auto
+    private static final double SCALE_NEAR_DIST = 3.0;
+    private static final double SCALE_FAR_DIST = 32.0;
+    private static final double INV_NEAR_DIST = 1.0 / SCALE_NEAR_DIST;
+    private static final double INV_FAR_DIST = 1.0 / SCALE_FAR_DIST;
+    private static final double BASE_TAN_HALF_FOV = Math.tan(Math.toRadians(35.0)); // 70 deg vertical FOV baseline
+
+    private static final int ITEM_SIZE = 16;
+    private static final int ITEM_GAP = 2;
+    private static final int FIXED_SLOTS = 6;
+    private static final float ENCHANT_SCALE = 0.55f;
+
+    private static final Matrix4f VIEW_ROT_MATRIX = new Matrix4f();
+    private static final Matrix4f VIEW_PROJ_MATRIX = new Matrix4f();
+
+    private NametagHudRenderer() {}
+
+    public static void extract(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
+        ClearTagsConfig config = ClearTagsConfig.get();
+        if (!config.enabled) return;
+
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return;
+
+        Camera camera = mc.gameRenderer.mainCamera();
+        if (!camera.isInitialized()) return;
+
+        Vec3 camPos = camera.position();
+        camera.getViewRotationMatrix(VIEW_ROT_MATRIX);
+        camera.getViewRotationProjectionMatrix(VIEW_PROJ_MATRIX);
+
+        float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
+
+        List<AbstractClientPlayer> players = new ArrayList<>();
+        for (AbstractClientPlayer player : mc.level.players()) {
+            if (!ClearTagsClient.shouldRenderFor(mc, player, partialTick)) continue;
+            players.add(player);
+        }
+        if (players.isEmpty()) return;
+
+        // Draw farthest players first so closer players render cleanly on top
+        players.sort(Comparator.comparingDouble(p -> -p.distanceToSqr(camPos)));
+
+        int guiW = graphics.guiWidth();
+        int guiH = graphics.guiHeight();
+        Font font = mc.font;
+
+        // 1. Draw player skeletons first (lowest overlay layer)
+        if (config.showSkeleton) {
+            for (AbstractClientPlayer player : players) {
+                PlayerSkeletonRenderer.renderSkeleton(graphics, player, partialTick, camPos, VIEW_PROJ_MATRIX, guiW, guiH);
+            }
+        }
+
+        // 2. Draw tracers (above skeletons, behind nametags) for other players only
+        if (config.showTracers) {
+            float crosshairX = guiW * 0.5f;
+            float crosshairY = guiH * 0.5f;
+
+            for (AbstractClientPlayer player : players) {
+                if (player == mc.player) continue; // Never draw a tracer line to yourself
+                Vec3 bodyPos = player.getPosition(partialTick).add(0.0, player.getBbHeight() * 0.5, 0.0);
+                Vector2f target = projectTracerTarget(bodyPos, camPos, VIEW_ROT_MATRIX, VIEW_PROJ_MATRIX, guiW, guiH);
+                double dist = Math.sqrt(player.distanceToSqr(camPos));
+                int color = pickTracerGradientColor(dist);
+                drawLine(graphics, crosshairX, crosshairY, target.x, target.y, color);
+            }
+        }
+
+        // 3. Draw nametags with GUI-scale-normalized perspective interpolation between nearTagScale and farTagScale
+        double fovDeg = Math.max(10.0, Math.min(160.0, camera.getFov()));
+        double fovFactor = BASE_TAN_HALF_FOV / Math.tan(Math.toRadians(fovDeg * 0.5));
+        float guiNorm = 2.0f / Math.max(1, mc.getWindow().getGuiScale());
+
+        for (AbstractClientPlayer player : players) {
+            Vec3 headPos = player.getPosition(partialTick).add(0.0, player.getBbHeight() + 0.45, 0.0);
+            Vector2f screen = projectToGui(headPos, camPos, VIEW_PROJ_MATRIX, guiW, guiH);
+            if (screen == null) continue;
+
+            double dist = Math.sqrt(player.distanceToSqr(camPos));
+            float scale = computeTagScale(config, dist, fovFactor) * guiNorm;
+
+            PlayerTagData data = PlayerTagData.from(mc, player);
+            drawTag(graphics, font, config, data, screen.x, screen.y, scale);
+        }
+    }
+
+    private static float computeTagScale(ClearTagsConfig config, double distance, double fovFactor) {
+        if (!config.autoScale) {
+            return config.nearTagScale;
+        }
+        // Adjust effective distance by FOV so zooming makes targets behave as closer
+        double effectiveDist = distance / Math.max(0.2, fovFactor);
+        double clampedDist = Math.max(SCALE_NEAR_DIST, Math.min(SCALE_FAR_DIST, effectiveDist));
+        double inv = 1.0 / clampedDist;
+        // t = 1.0 at <=3m (nearTagScale), t = 0.0 at >=32m (farTagScale)
+        double nearFactor = (inv - INV_FAR_DIST) / (INV_NEAR_DIST - INV_FAR_DIST);
+        nearFactor = Math.max(0.0, Math.min(1.0, nearFactor));
+        return (float) (config.farTagScale + (config.nearTagScale - config.farTagScale) * nearFactor);
+    }
+
+    /**
+     * Smooth gradient from Red (near) -> Yellow (mid) -> Green (far).
+     */
+    private static int pickTracerGradientColor(double distance) {
+        int r, g, b;
+        if (distance <= TRACER_NEAR_DIST) {
+            r = 255; g = 45; b = 45;
+        } else if (distance < TRACER_MID_DIST) {
+            double t = (distance - TRACER_NEAR_DIST) / (TRACER_MID_DIST - TRACER_NEAR_DIST);
+            r = 255;
+            g = lerpInt(45, 235, t);
+            b = lerpInt(45, 50, t);
+        } else if (distance < TRACER_FAR_DIST) {
+            double t = (distance - TRACER_MID_DIST) / (TRACER_FAR_DIST - TRACER_MID_DIST);
+            r = lerpInt(255, 55, t);
+            g = lerpInt(235, 240, t);
+            b = lerpInt(50, 80, t);
+        } else {
+            r = 55; g = 240; b = 80;
+        }
+        return (TRACER_ALPHA << 24) | (r << 16) | (g << 8) | b;
+    }
+
+    private static int lerpInt(int a, int b, double t) {
+        return (int) Math.round(a + (b - a) * t);
+    }
+
+    @Nullable
+    private static Vector2f projectToGui(Vec3 worldPos, Vec3 camPos, Matrix4f viewProj, int guiWidth, int guiHeight) {
+        float rx = (float) (worldPos.x - camPos.x);
+        float ry = (float) (worldPos.y - camPos.y);
+        float rz = (float) (worldPos.z - camPos.z);
+
+        Vector4f clip = new Vector4f(rx, ry, rz, 1.0f);
+        clip.mul(viewProj);
+
+        // Only clip points behind camera / near plane; do not clip beyond zFar
+        if (clip.w <= 0.05f) return null;
+
+        float ndcX = clip.x / clip.w;
+        float ndcY = clip.y / clip.w;
+
+        if (ndcX < -1.35f || ndcX > 1.35f || ndcY < -1.35f || ndcY > 1.35f) return null;
+
+        float screenX = (ndcX * 0.5f + 0.5f) * guiWidth;
+        float screenY = (1.0f - (ndcY * 0.5f + 0.5f)) * guiHeight;
+        return new Vector2f(screenX, screenY);
+    }
+
+    private static Vector2f projectTracerTarget(
+        Vec3 worldPos,
+        Vec3 camPos,
+        Matrix4f viewRot,
+        Matrix4f viewProj,
+        int guiWidth,
+        int guiHeight
+    ) {
+        float rx = (float) (worldPos.x - camPos.x);
+        float ry = (float) (worldPos.y - camPos.y);
+        float rz = (float) (worldPos.z - camPos.z);
+
+        float cx = guiWidth * 0.5f;
+        float cy = guiHeight * 0.5f;
+
+        Vector4f clip = new Vector4f(rx, ry, rz, 1.0f);
+        clip.mul(viewProj);
+
+        float tx;
+        float ty;
+        if (clip.w > 0.05f) {
+            float ndcX = clip.x / clip.w;
+            float ndcY = clip.y / clip.w;
+            tx = (ndcX * 0.5f + 0.5f) * guiWidth;
+            ty = (1.0f - (ndcY * 0.5f + 0.5f)) * guiHeight;
+        } else {
+            Vector4f view = new Vector4f(rx, ry, rz, 1.0f);
+            view.mul(viewRot);
+            float dirX = view.x;
+            float dirY = -view.y;
+            float len = (float) Math.hypot(dirX, dirY);
+            if (len < 1e-4f) {
+                dirX = 0.0f;
+                dirY = 1.0f;
+            } else {
+                dirX /= len;
+                dirY /= len;
+            }
+            float reach = (float) Math.hypot(guiWidth, guiHeight);
+            tx = cx + dirX * reach;
+            ty = cy + dirY * reach;
+        }
+
+        return clipRayToScreen(cx, cy, tx, ty, guiWidth, guiHeight);
+    }
+
+    private static Vector2f clipRayToScreen(float x0, float y0, float x1, float y1, int guiWidth, int guiHeight) {
+        float dx = x1 - x0;
+        float dy = y1 - y0;
+        float tMax = 1.0f;
+
+        if (dx > 1e-5f) {
+            tMax = Math.min(tMax, (guiWidth - x0) / dx);
+        } else if (dx < -1e-5f) {
+            tMax = Math.min(tMax, (0.0f - x0) / dx);
+        }
+
+        if (dy > 1e-5f) {
+            tMax = Math.min(tMax, (guiHeight - y0) / dy);
+        } else if (dy < -1e-5f) {
+            tMax = Math.min(tMax, (0.0f - y0) / dy);
+        }
+
+        tMax = Math.max(0.0f, tMax);
+        return new Vector2f(x0 + dx * tMax, y0 + dy * tMax);
+    }
+
+    private static void drawLine(GuiGraphicsExtractor graphics, float x1, float y1, float x2, float y2, int color) {
+        float dx = x2 - x1;
+        float dy = y2 - y1;
+        float length = (float) Math.hypot(dx, dy);
+        if (length < 1.0f) return;
+
+        float angle = (float) Math.atan2(dy, dx);
+        Matrix3x2fStack pose = graphics.pose();
+        pose.pushMatrix();
+        pose.translate(x1, y1);
+        pose.rotate(angle);
+        graphics.fill(0, 0, Math.round(length), 1, color);
+        pose.popMatrix();
+    }
+
+    private static void drawTag(
+        GuiGraphicsExtractor graphics,
+        Font font,
+        ClearTagsConfig config,
+        PlayerTagData data,
+        float anchorX,
+        float anchorY,
+        float scale
+    ) {
+        StringBuilder prefixBuilder = new StringBuilder(data.name());
+        if (config.showGameMode) {
+            prefixBuilder.append(' ').append(data.gameModeTag());
+        }
+        if (config.showPing) {
+            prefixBuilder.append(' ').append(data.pingText());
+        }
+        if (config.showHealth) {
+            prefixBuilder.append(' ');
+        }
+
+        String prefix = prefixBuilder.toString();
+        String hpText = config.showHealth ? data.hpText() : "";
+
+        int prefixW = font.width(prefix);
+        int hpW = config.showHealth ? font.width(hpText) : 0;
+
+        int padX = 5;
+        int padY = 3;
+        int boxW = prefixW + hpW + padX * 2;
+        int boxH = font.lineHeight + padY * 2;
+
+        int boxX = -boxW / 2;
+        int boxY = -boxH;
+
+        Matrix3x2fStack pose = graphics.pose();
+        pose.pushMatrix();
+        pose.translate(anchorX, anchorY);
+        pose.scale(scale, scale);
+
+        // Bottom info box: black background + crisp white border
+        graphics.fill(boxX, boxY, boxX + boxW, boxY + boxH, BOX_BG_COLOR);
+        graphics.outline(boxX, boxY, boxW, boxH, BOX_BORDER_COLOR);
+
+        int textY = boxY + padY + 1;
+        graphics.text(font, prefix, boxX + padX, textY, TEXT_COLOR, true);
+        if (config.showHealth) {
+            graphics.text(font, hpText, boxX + padX + prefixW, textY, data.hpColorArgb(), true);
+        }
+
+        // Top row: fixed 6 equipment positions (offhand, head, chest, leg, boot, main) without boxes
+        if (config.showItems) {
+            int totalItemsW = FIXED_SLOTS * ITEM_SIZE + (FIXED_SLOTS - 1) * ITEM_GAP;
+            int startX = -totalItemsW / 2;
+            int itemY = boxY - ITEM_SIZE - 4;
+
+            ItemStack[] equipment = data.equipment();
+            for (int i = 0; i < FIXED_SLOTS; i++) {
+                ItemStack stack = equipment[i];
+                if (stack.isEmpty()) continue;
+
+                int slotX = startX + i * (ITEM_SIZE + ITEM_GAP);
+                graphics.item(stack, slotX, itemY);
+                graphics.itemDecorations(font, stack, slotX, itemY);
+
+                if (config.showEnchants) {
+                    drawEnchantments(graphics, font, stack, slotX, itemY);
+                }
+            }
+        }
+
+        pose.popMatrix();
+    }
+
+    private static void drawEnchantments(
+        GuiGraphicsExtractor graphics,
+        Font font,
+        ItemStack stack,
+        int slotX,
+        int slotY
+    ) {
+        List<EnchantmentFormatter.EnchantEntry> enchants = EnchantmentFormatter.getEnchantmentTags(stack);
+        if (enchants.isEmpty()) return;
+
+        Matrix3x2fStack pose = graphics.pose();
+        pose.pushMatrix();
+        pose.scale(ENCHANT_SCALE, ENCHANT_SCALE);
+
+        float invScale = 1.0f / ENCHANT_SCALE;
+        int lineStep = font.lineHeight + 1;
+        int baseX = Math.round((slotX + ITEM_SIZE * 0.5f) * invScale);
+        int startY = Math.round((slotY - 2) * invScale) - enchants.size() * lineStep;
+
+        for (int i = 0; i < enchants.size(); i++) {
+            EnchantmentFormatter.EnchantEntry entry = enchants.get(i);
+            int textW = font.width(entry.label());
+            int drawX = baseX - textW / 2;
+            int drawY = startY + i * lineStep;
+            graphics.text(font, entry.label(), drawX, drawY, entry.colorArgb(), true);
+        }
+
+        pose.popMatrix();
+    }
+}

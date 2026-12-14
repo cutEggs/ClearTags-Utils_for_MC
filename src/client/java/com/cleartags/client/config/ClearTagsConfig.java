@@ -1,0 +1,160 @@
+package com.cleartags.client.config;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import net.fabricmc.loader.api.FabricLoader;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+public final class ClearTagsConfig {
+    public static final float MIN_SCALE_LIMIT = 0.15f;
+    public static final float MAX_SCALE_LIMIT = 3.00f;
+    public static final int SHORTCUT_SLOT_COUNT = 12; // 4 x 3 grid
+    private static final int CURRENT_CONFIG_VERSION = 4;
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("cleartags");
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final Path CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("cleartags.json");
+
+    private static ClearTagsConfig instance;
+
+    public boolean enabled = true;
+    public boolean showItems = true;
+    public boolean showEnchants = true;
+    public boolean showGameMode = true;
+    public boolean showPing = true;
+    public boolean showHealth = true;
+    public boolean antiBot = true;
+    public boolean showTracers = true;
+    public boolean showSkeleton = false;
+    public boolean showSelf = false;
+
+    public int configVersion = 0;
+    public boolean autoScale = true;
+    public float nearTagScale = 1.30f;
+    public float farTagScale = 0.55f;
+
+    // Utility features (Page 2)
+    public boolean autoSprint = true;
+    public List<CommandShortcut> shortcuts = null;
+
+    public static final class CommandShortcut {
+        public String label = "";
+        public String command = "";
+        public String itemId = "";
+
+        public CommandShortcut() {}
+
+        public CommandShortcut(String label, String command, String itemId) {
+            this.label = label;
+            this.command = command;
+            this.itemId = itemId;
+        }
+
+        public boolean isEmpty() {
+            return command == null || command.isBlank();
+        }
+    }
+
+    public static ClearTagsConfig get() {
+        if (instance == null) {
+            load();
+        }
+        return instance;
+    }
+
+    public static void load() {
+        if (Files.exists(CONFIG_PATH)) {
+            try {
+                String json = Files.readString(CONFIG_PATH);
+                ClearTagsConfig loaded = GSON.fromJson(json, ClearTagsConfig.class);
+                instance = loaded != null ? loaded : new ClearTagsConfig();
+                boolean migrated = instance.migrateIfNeeded();
+                boolean fixedShortcuts = instance.ensureShortcutsInitialized();
+                instance.clamp();
+                if (migrated || fixedShortcuts) {
+                    save();
+                }
+                return;
+            } catch (Exception e) {
+                LOGGER.warn("Failed to load ClearTags config, using defaults", e);
+            }
+        }
+        instance = new ClearTagsConfig();
+        instance.configVersion = CURRENT_CONFIG_VERSION;
+        instance.ensureShortcutsInitialized();
+        save();
+    }
+
+    public static void save() {
+        if (instance == null) {
+            instance = new ClearTagsConfig();
+        }
+        instance.ensureShortcutsInitialized();
+        instance.clamp();
+        try {
+            Files.createDirectories(CONFIG_PATH.getParent());
+            Files.writeString(CONFIG_PATH, GSON.toJson(instance));
+        } catch (IOException e) {
+            LOGGER.error("Failed to save ClearTags config", e);
+        }
+    }
+
+    private boolean migrateIfNeeded() {
+        if (configVersion < CURRENT_CONFIG_VERSION) {
+            nearTagScale = 1.30f;
+            farTagScale = 0.55f;
+            configVersion = CURRENT_CONFIG_VERSION;
+            return true;
+        }
+        return false;
+    }
+
+    private boolean ensureShortcutsInitialized() {
+        boolean changed = false;
+        if (shortcuts == null) {
+            shortcuts = new ArrayList<>(SHORTCUT_SLOT_COUNT);
+            shortcuts.add(new CommandShortcut("Spawn", "/spawn", "minecraft:compass"));
+            shortcuts.add(new CommandShortcut("Home", "/home", "minecraft:red_bed"));
+            shortcuts.add(new CommandShortcut("RTP", "/rtp", "minecraft:ender_pearl"));
+            while (shortcuts.size() < SHORTCUT_SLOT_COUNT) {
+                shortcuts.add(new CommandShortcut());
+            }
+            changed = true;
+        } else {
+            for (int i = 0; i < shortcuts.size(); i++) {
+                if (shortcuts.get(i) == null) {
+                    shortcuts.set(i, new CommandShortcut());
+                    changed = true;
+                }
+            }
+            while (shortcuts.size() < SHORTCUT_SLOT_COUNT) {
+                shortcuts.add(new CommandShortcut());
+                changed = true;
+            }
+            if (shortcuts.size() > SHORTCUT_SLOT_COUNT) {
+                shortcuts = new ArrayList<>(shortcuts.subList(0, SHORTCUT_SLOT_COUNT));
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private void clamp() {
+        nearTagScale = clampScale(nearTagScale, 1.30f);
+        farTagScale = clampScale(farTagScale, 0.55f);
+    }
+
+    private static float clampScale(float value, float fallback) {
+        if (Float.isNaN(value) || Float.isInfinite(value)) {
+            return fallback;
+        }
+        return Math.max(MIN_SCALE_LIMIT, Math.min(MAX_SCALE_LIMIT, value));
+    }
+}

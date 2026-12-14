@@ -1,0 +1,256 @@
+package com.cleartags.client.gui;
+
+import com.cleartags.client.config.ClearTagsConfig;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+public class ClearTagsConfigScreen extends Screen {
+    private static final int TOTAL_PAGES = 2;
+
+    @Nullable
+    private final Screen parent;
+    private int currentPage;
+    private ScaleSlider nearScaleSlider;
+    private ScaleSlider farScaleSlider;
+
+    public ClearTagsConfigScreen(@Nullable Screen parent) {
+        this(parent, 0);
+    }
+
+    public ClearTagsConfigScreen(@Nullable Screen parent, int page) {
+        super(Component.translatable("screen.cleartags.title"));
+        this.parent = parent;
+        this.currentPage = Math.max(0, Math.min(TOTAL_PAGES - 1, page));
+    }
+
+    @Override
+    protected void init() {
+        ClearTagsConfig cfg = ClearTagsConfig.get();
+
+        int colW = 152;
+        int colGap = 8;
+        int fullW = colW * 2 + colGap;
+        int buttonH = 20;
+        int rowStep = 24;
+
+        int leftX = (this.width - fullW) / 2;
+        int rightX = leftX + colW + colGap;
+        int topY = Math.max(34, (this.height - (8 * rowStep + 24)) / 2);
+
+        if (currentPage == 0) {
+            initNametagPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, topY);
+        } else {
+            initUtilityPage(cfg, leftX, fullW, buttonH, rowStep, topY);
+        }
+
+        // Fixed footer: Page switcher + Done button
+        int navY = topY + 7 * rowStep + 6;
+        int navBtnW = 90;
+
+        Button prevBtn = this.addRenderableWidget(
+            Button.builder(Component.translatable("button.cleartags.prev_page"), btn -> switchPage(currentPage - 1))
+                .bounds(leftX, navY, navBtnW, buttonH)
+                .build()
+        );
+        prevBtn.active = currentPage > 0;
+
+        Button nextBtn = this.addRenderableWidget(
+            Button.builder(Component.translatable("button.cleartags.next_page"), btn -> switchPage(currentPage + 1))
+                .bounds(leftX + fullW - navBtnW, navY, navBtnW, buttonH)
+                .build()
+        );
+        nextBtn.active = currentPage < TOTAL_PAGES - 1;
+
+        int doneW = 120;
+        this.addRenderableWidget(
+            Button.builder(CommonComponents.GUI_DONE, btn -> this.onClose())
+                .bounds((this.width - doneW) / 2, navY, doneW, buttonH)
+                .build()
+        );
+    }
+
+    private void initNametagPage(
+        ClearTagsConfig cfg,
+        int leftX, int rightX, int colW, int fullW,
+        int buttonH, int rowStep, int y
+    ) {
+        // Row 1: Master switch & Auto Scale toggle
+        addToggle(leftX, y, colW, buttonH, "option.cleartags.enabled", cfg.enabled, v -> cfg.enabled = v);
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.auto_scale", cfg.autoScale, v -> {
+            cfg.autoScale = v;
+            if (farScaleSlider != null) {
+                farScaleSlider.active = v;
+            }
+            if (nearScaleSlider != null) {
+                nearScaleSlider.refreshFromConfig();
+            }
+        });
+        y += rowStep;
+
+        // Row 2: Independent Near Size & Far Size sliders (15% - 300%)
+        nearScaleSlider = this.addRenderableWidget(new ScaleSlider(
+            leftX, y, colW, buttonH,
+            () -> cfg.autoScale ? "option.cleartags.near_scale" : "option.cleartags.fixed_scale",
+            () -> cfg.nearTagScale,
+            val -> cfg.nearTagScale = val
+        ));
+
+        farScaleSlider = this.addRenderableWidget(new ScaleSlider(
+            rightX, y, colW, buttonH,
+            () -> "option.cleartags.far_scale",
+            () -> cfg.farTagScale,
+            val -> cfg.farTagScale = val
+        ));
+        farScaleSlider.active = cfg.autoScale;
+        y += rowStep;
+
+        // Row 3: Items & Enchantments
+        addToggle(leftX, y, colW, buttonH, "option.cleartags.show_items", cfg.showItems, v -> cfg.showItems = v);
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.show_enchants", cfg.showEnchants, v -> cfg.showEnchants = v);
+        y += rowStep;
+
+        // Row 4: Gamemode & Ping
+        addToggle(leftX, y, colW, buttonH, "option.cleartags.show_gamemode", cfg.showGameMode, v -> cfg.showGameMode = v);
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.show_ping", cfg.showPing, v -> cfg.showPing = v);
+        y += rowStep;
+
+        // Row 5: HP & AntiBot
+        addToggle(leftX, y, colW, buttonH, "option.cleartags.show_health", cfg.showHealth, v -> cfg.showHealth = v);
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.antibot", cfg.antiBot, v -> cfg.antiBot = v);
+        y += rowStep;
+
+        // Row 6: Tracers & Skeleton
+        addToggle(leftX, y, colW, buttonH, "option.cleartags.show_tracers", cfg.showTracers, v -> cfg.showTracers = v);
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.show_skeleton", cfg.showSkeleton, v -> cfg.showSkeleton = v);
+        y += rowStep;
+
+        // Row 7: Show Self Nametag (for Freecam / F5)
+        addToggle(leftX, y, fullW, buttonH, "option.cleartags.show_self", cfg.showSelf, v -> cfg.showSelf = v);
+    }
+
+    private void initUtilityPage(
+        ClearTagsConfig cfg,
+        int leftX, int fullW,
+        int buttonH, int rowStep, int y
+    ) {
+        // Row 1: Auto Toggle Sprint
+        addToggle(leftX, y, fullW, buttonH, "option.cleartags.auto_sprint", cfg.autoSprint, v -> cfg.autoSprint = v);
+        y += rowStep + 6;
+
+        // Row 2: Open Command Shortcuts screen directly
+        this.addRenderableWidget(
+            Button.builder(Component.translatable("button.cleartags.open_shortcuts"), btn -> {
+                if (this.minecraft != null) {
+                    this.minecraft.setScreenAndShow(new CommandShortcutScreen(this));
+                }
+            }).bounds(leftX, y, fullW, buttonH).build()
+        );
+    }
+
+    private void switchPage(int newPage) {
+        int clamped = Math.max(0, Math.min(TOTAL_PAGES - 1, newPage));
+        if (clamped != this.currentPage && this.minecraft != null) {
+            this.minecraft.setScreenAndShow(new ClearTagsConfigScreen(this.parent, clamped));
+        }
+    }
+
+    private void addToggle(int x, int y, int w, int h, String translationKey, boolean initial, Consumer<Boolean> setter) {
+        this.addRenderableWidget(
+            CycleButton.onOffBuilder(initial)
+                .create(x, y, w, h, Component.translatable(translationKey), (button, value) -> {
+                    setter.accept(value);
+                    ClearTagsConfig.save();
+                })
+        );
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+
+        String pageTitleKey = currentPage == 0 ? "screen.cleartags.page1" : "screen.cleartags.page2";
+        Component header = Component.translatable(
+            "screen.cleartags.header_format",
+            Component.translatable(pageTitleKey),
+            currentPage + 1,
+            TOTAL_PAGES
+        );
+        graphics.centeredText(this.font, header, this.width / 2, 16, 0xFFFFFFFF);
+
+        if (currentPage == 1) {
+            int topY = Math.max(38, (this.height - (8 * 24 + 20)) / 2);
+            graphics.centeredText(
+                this.font,
+                Component.translatable("hint.cleartags.shortcuts_key"),
+                this.width / 2,
+                topY + 2 * 24 + 18,
+                0xFFAAAAAA
+            );
+        }
+    }
+
+    @Override
+    public void onClose() {
+        ClearTagsConfig.save();
+        if (this.minecraft != null) {
+            this.minecraft.setScreenAndShow(this.parent);
+        }
+    }
+
+    private static final class ScaleSlider extends AbstractSliderButton {
+        private final Supplier<String> translationKeySupplier;
+        private final Supplier<Float> getter;
+        private final Consumer<Float> setter;
+
+        ScaleSlider(
+            int x, int y, int width, int height,
+            Supplier<String> translationKeySupplier,
+            Supplier<Float> getter,
+            Consumer<Float> setter
+        ) {
+            super(x, y, width, height, Component.empty(), scaleToNormalized(getter.get()));
+            this.translationKeySupplier = translationKeySupplier;
+            this.getter = getter;
+            this.setter = setter;
+            updateMessage();
+        }
+
+        private static double scaleToNormalized(float scale) {
+            double n = (scale - ClearTagsConfig.MIN_SCALE_LIMIT)
+                / (ClearTagsConfig.MAX_SCALE_LIMIT - ClearTagsConfig.MIN_SCALE_LIMIT);
+            return Math.max(0.0, Math.min(1.0, n));
+        }
+
+        private float normalizedToScale() {
+            float raw = ClearTagsConfig.MIN_SCALE_LIMIT
+                + (float) this.value * (ClearTagsConfig.MAX_SCALE_LIMIT - ClearTagsConfig.MIN_SCALE_LIMIT);
+            return Math.round(raw * 20.0f) / 20.0f; // 5% step
+        }
+
+        void refreshFromConfig() {
+            this.value = scaleToNormalized(getter.get());
+            updateMessage();
+        }
+
+        @Override
+        protected void updateMessage() {
+            int percent = Math.round(normalizedToScale() * 100.0f);
+            this.setMessage(Component.translatable(translationKeySupplier.get(), percent + "%"));
+        }
+
+        @Override
+        protected void applyValue() {
+            setter.accept(normalizedToScale());
+            ClearTagsConfig.save();
+        }
+    }
+}
