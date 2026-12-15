@@ -69,7 +69,7 @@ public final class NametagHudRenderer {
 
         // Draw dropped item ESP hitboxes & labels and fishing bite alert independently of player overlay toggles
         ItemEspRenderer.renderHudOverlay(graphics, mc, camera, VIEW_PROJ_MATRIX, partialTick);
-        FishReminderHelper.renderHudAlert(graphics, mc);
+        FishReminderHelper.renderHudAlert(graphics, mc, camera, VIEW_PROJ_MATRIX, partialTick);
 
         if (!config.enabled && !config.showSkeleton && !config.showTracers) return;
 
