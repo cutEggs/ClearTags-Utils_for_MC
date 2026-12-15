@@ -51,7 +51,7 @@ Minecraft 26.x introduced major breaking changes compared to 1.21.4 and earlier:
 - `render/AntiBotFilter.java` — Filters fake NPCs (UUID v2, missing `PlayerInfo`, blank/space/`§` names).
 - `gui/ClearTagsConfigScreen.java` — 2-page native settings UI:
   - Page 1: Master switch, Auto Scale, independent Near/Far Size sliders (`15%–300%`), Items, Enchants, Gamemode, Ping, HP, AntiBot, Tracers, Skeleton, Show Self (Freecam/F5).
-  - Page 2: Auto Sprint, F2 Auto-Copy Screenshot, Alt+Click Copy Chat, Infinite Chat, Stop-Move Buffer slider (`0–4 ticks`), Open Command Shortcuts, MCF toggle, Friend Tracers toggle, and Edit Friend List (`FriendListScreen`).
+  - Page 2: Auto Sprint, F2 Auto-Copy Screenshot, Alt+Click Copy Chat, Infinite Chat, Stop-Move Buffer slider (`0–4 ticks`), Break Indicator mode (`OFF / ONLY_OTHERS / ONLY_SELF / ALL`), Open Command Shortcuts, MCF toggle, Friend Tracers toggle, and Edit Friend List (`FriendListScreen`).
 - `gui/FriendListScreen.java` — Paginated friend manager (add by player ID / delete button), friends render with light-blue nametag (`0xFF55CCFF`) and optional light-blue tracer.
 - `gui/CommandShortcutScreen.java` & `CommandShortcutEditScreen.java` — 4×3 (12-slot) command shortcut grid (`G`) with Left=run, Right=edit, Middle=delete, live item preview, "Use Held Item Icon", and per-slot `stopMovingAfterCommand` release latch.
 - `gui/RadialShortcutScreen.java` — Hold `X` transparent radial wheel that shares the shortcuts list, executes on release/left-click, cancels in center deadzone/right-click, and keeps full WASD/Jump/Sneak/Sprint movement enabled while open.
@@ -60,6 +60,7 @@ Minecraft 26.x introduced major breaking changes compared to 1.21.4 and earlier:
 - `mixin/MouseHandlerMixin.java` — Implements MCF (Middle-Click Friend) on `MouseHandler#onButton` with crosshair + 12-block block-occluded raycast targeting.
 - `mixin/ScreenshotMixin.java` & `util/ClipboardHelper.java` — Copies F2 screenshots (`Screenshot#lambda$grab$3` after `writeToFile`) to system clipboard as opaque RGB image (AWT + Windows PowerShell headless fallback).
 - `mixin/ChatComponentMixin.java` & `mixin/ChatScreenMixin.java` — Implements Infinite Chat (`@ModifyConstant` on `100` -> `100_000`) and `Alt + Left-Click` copy full original chat message via `GuiMessage.Line#parent()` and `mc.gui.hud.getChat()`.
+- `render/BreakIndicatorRenderer.java`, `mixin/LevelRendererMixin.java`, `mixin/ClientLevelAccessor.java`, `mixin/MultiPlayerGameModeAccessor.java` — Native 26.3 3D `Gizmos.cuboid` (`strokeAndFill`, Red→Yellow→Green) block breaking progress indicator supporting `OFF / ONLY_OTHERS / ONLY_SELF / ALL`.
 
 ## 4. User Preferences & Conventions
 - Language: Respond to the user in **Traditional Chinese (繁體中文)**; keep both `zh_tw.json` and `en_us.json` in sync for all UI strings.

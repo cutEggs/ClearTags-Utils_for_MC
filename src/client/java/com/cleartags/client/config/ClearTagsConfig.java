@@ -47,11 +47,29 @@ public final class ClearTagsConfig {
     public boolean autoCopyScreenshot = true;
     public boolean altClickCopyChat = true;
     public boolean infiniteChat = true;
+    public BreakIndicatorMode breakIndicatorMode = BreakIndicatorMode.ALL;
     public int stopMoveGraceTicks = 0; // 0 (off) to 4 ticks (0.20s)
     public boolean mcfEnabled = true;
     public boolean showFriendTracers = false;
     public List<String> friends = null;
     public List<CommandShortcut> shortcuts = null;
+
+    public enum BreakIndicatorMode {
+        OFF("option.cleartags.break_mode.off"),
+        ONLY_OTHERS("option.cleartags.break_mode.only_others"),
+        ONLY_SELF("option.cleartags.break_mode.only_self"),
+        ALL("option.cleartags.break_mode.all");
+
+        private final String translationKey;
+
+        BreakIndicatorMode(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+    }
 
     public static final class CommandShortcut {
         public String label = "";
@@ -216,6 +234,9 @@ public final class ClearTagsConfig {
         nearTagScale = clampScale(nearTagScale, 1.30f);
         farTagScale = clampScale(farTagScale, 0.55f);
         stopMoveGraceTicks = Math.max(MIN_STOP_GRACE_TICKS, Math.min(MAX_STOP_GRACE_TICKS, stopMoveGraceTicks));
+        if (breakIndicatorMode == null) {
+            breakIndicatorMode = BreakIndicatorMode.ALL;
+        }
     }
 
     private static float clampScale(float value, float fallback) {
