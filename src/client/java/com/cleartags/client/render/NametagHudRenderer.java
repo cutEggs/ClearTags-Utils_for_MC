@@ -67,7 +67,8 @@ public final class NametagHudRenderer {
 
         float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
 
-        // Draw dropped item ESP hitboxes & labels and fishing bite alert independently of player overlay toggles
+        // Draw wall-piercing break indicators, dropped item ESP, and fishing bite alert independently of player overlays
+        BreakIndicatorRenderer.renderHudThroughWalls(graphics, mc, camera, VIEW_PROJ_MATRIX);
         ItemEspRenderer.renderHudOverlay(graphics, mc, camera, VIEW_PROJ_MATRIX, partialTick);
         FishReminderHelper.renderHudAlert(graphics, mc, camera, VIEW_PROJ_MATRIX, partialTick);
 

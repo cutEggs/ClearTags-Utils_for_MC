@@ -27,6 +27,7 @@ public class ClearTagsConfigScreen extends Screen {
     private int currentPage;
     private ScaleSlider nearScaleSlider;
     private ScaleSlider farScaleSlider;
+    private CycleButton<Boolean> breakThroughWallsButton;
 
     public ClearTagsConfigScreen(@Nullable Screen parent) {
         this(parent, 0);
@@ -175,21 +176,22 @@ public class ClearTagsConfigScreen extends Screen {
         addToggle(rightX, y, colW, buttonH, "option.cleartags.infinite_chat", cfg.infiniteChat, v -> cfg.infiniteChat = v);
         y += rowStep;
 
-        // Row 3: Stop Moving After Command grace ticks slider (0 - 4 ticks)
-        this.addRenderableWidget(new StopGraceSlider(leftX, y, fullW, buttonH, cfg));
-        y += rowStep;
-
-        // Row 4: Open Command Shortcuts screen directly (grouped right below Stop-Move Buffer)
+        // Row 3: Chat Reminder & Open Command Shortcuts
+        addToggle(leftX, y, colW, buttonH, "option.cleartags.chat_reminder", cfg.chatReminder, v -> cfg.chatReminder = v);
         this.addRenderableWidget(
             Button.builder(Component.translatable("button.cleartags.open_shortcuts"), btn -> {
                 if (this.minecraft != null) {
                     this.minecraft.gui.setScreen(new CommandShortcutScreen(this));
                 }
-            }).bounds(leftX, y, fullW, buttonH).build()
+            }).bounds(rightX, y, colW, buttonH).build()
         );
         y += rowStep;
 
-        // Row 5: Break Indicator mode selector & Chat Reminder toggle
+        // Row 4: Stop Moving After Command grace ticks slider (0 - 4 ticks)
+        this.addRenderableWidget(new StopGraceSlider(leftX, y, fullW, buttonH, cfg));
+        y += rowStep;
+
+        // Row 5: Break Indicator mode selector & See Through Walls toggle
         this.addRenderableWidget(
             new CycleButton.Builder<BreakIndicatorMode>(
                 mode -> Component.translatable(mode.translationKey()),
@@ -201,11 +203,25 @@ public class ClearTagsConfigScreen extends Screen {
                     Component.translatable("option.cleartags.break_indicator"),
                     (button, value) -> {
                         cfg.breakIndicatorMode = value;
+                        if (breakThroughWallsButton != null) {
+                            breakThroughWallsButton.active = (value != BreakIndicatorMode.OFF);
+                        }
                         ClearTagsConfig.save();
                     }
                 )
         );
-        addToggle(rightX, y, colW, buttonH, "option.cleartags.chat_reminder", cfg.chatReminder, v -> cfg.chatReminder = v);
+        breakThroughWallsButton = this.addRenderableWidget(
+            CycleButton.onOffBuilder(cfg.breakIndicatorThroughWalls)
+                .create(
+                    rightX, y, colW, buttonH,
+                    Component.translatable("option.cleartags.break_through_walls"),
+                    (button, value) -> {
+                        cfg.breakIndicatorThroughWalls = value;
+                        ClearTagsConfig.save();
+                    }
+                )
+        );
+        breakThroughWallsButton.active = (cfg.breakIndicatorMode != BreakIndicatorMode.OFF);
         y += rowStep;
 
         // Row 6: MCF toggle & Show Friend Tracers toggle

@@ -3,12 +3,16 @@ package com.cleartags.client.render;
 import com.cleartags.client.config.ClearTagsConfig;
 import com.cleartags.client.config.ClearTagsConfig.BreakIndicatorMode;
 import com.cleartags.client.mixin.ClientLevelAccessor;
+import com.cleartags.client.mixin.GuiGraphicsExtractorAccessor;
 import com.cleartags.client.mixin.MultiPlayerGameModeAccessor;
 import com.mojang.blaze3d.vertex.PoseStack;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
@@ -20,22 +24,25 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 public final class BreakIndicatorRenderer {
     private static final float OUTLINE_WIDTH = 3.0f;
+    private static final float HUD_HALF_LINE_WIDTH_PX = 1.25f;
     private static final int OUTLINE_ALPHA = 0xFF;
 
     private BreakIndicatorRenderer() {}
 
     /**
-     * Submits translucent 3D fill cuboids for active breaking blocks via Gizmos.
-     * Outlines are submitted separately via {@link #submitOutlines} using {@link RenderTypes#linesDepthBias()}
-     * so they never get half-clipped by grazing angles, water, or adjacent non-full blocks.
+     * Submits translucent 3D fill cuboids for active breaking blocks via Gizmos (normal depth-tested mode).
+     * Outlines are submitted separately via {@link #submitOutlines} using {@link RenderTypes#linesDepthBias()}.
      */
     public static void collectGizmos(Minecraft mc) {
+        if (ClearTagsConfig.get().breakIndicatorThroughWalls) return;
         List<ActiveBreak> breaks = collectActiveBreaks(mc);
         if (breaks.isEmpty()) return;
 
@@ -61,7 +68,7 @@ public final class BreakIndicatorRenderer {
     }
 
     /**
-     * Submits crisp, depth-biased VoxelShape outlines in the solid pass (before water/translucent OIT),
+     * Submits crisp, depth-biased VoxelShape outlines in the solid pass (normal depth-tested mode),
      * matching vanilla's high-contrast block outline pipeline so every edge stays complete from all angles.
      */
     public static void submitOutlines(
@@ -70,6 +77,7 @@ public final class BreakIndicatorRenderer {
         SubmitNodeCollector submitNodeCollector,
         LevelRenderState levelRenderState
     ) {
+        if (ClearTagsConfig.get().breakIndicatorThroughWalls) return;
         if (levelRenderState == null || levelRenderState.cameraRenderState == null) return;
         List<ActiveBreak> breaks = collectActiveBreaks(mc);
         if (breaks.isEmpty()) return;
@@ -99,6 +107,62 @@ public final class BreakIndicatorRenderer {
                 false
             );
             poseStack.popPose();
+        }
+    }
+
+    /**
+     * Renders wall-piercing 3D-to-2D projected block break indicators on the HUD layer when
+     * {@code breakIndicatorThroughWalls} is enabled.
+     */
+    public static void renderHudThroughWalls(
+        GuiGraphicsExtractor graphics,
+        Minecraft mc,
+        Camera camera,
+        Matrix4f viewProj
+    ) {
+        if (!ClearTagsConfig.get().breakIndicatorThroughWalls) return;
+        List<ActiveBreak> breaks = collectActiveBreaks(mc);
+        if (breaks.isEmpty()) return;
+
+        GuiRenderState guiRenderState = ((GuiGraphicsExtractorAccessor) graphics).cleartags$getGuiRenderState();
+        if (guiRenderState == null) return;
+
+        Vec3 camPos = camera.position();
+        if (breaks.size() > 1) {
+            breaks.sort(Comparator.comparingDouble(b -> -camPos.distanceToSqr(Vec3.atCenterOf(b.pos()))));
+        }
+
+        int guiW = graphics.guiWidth();
+        int guiH = graphics.guiHeight();
+        float pxPerGuiX = (float) mc.getWindow().getWidth() / Math.max(1, guiW);
+        float pxPerGuiY = (float) mc.getWindow().getHeight() / Math.max(1, guiH);
+
+        for (ActiveBreak entry : breaks) {
+            BlockPos pos = entry.pos();
+            BlockState state = mc.level.getBlockState(pos);
+            if (state.isAir()) continue;
+
+            int rgb = computeProgressRgb(entry.progress());
+            int strokeColor = (OUTLINE_ALPHA << 24) | rgb;
+            int fillAlpha = (int) Math.round(0x2E + (0x5A - 0x2E) * entry.progress());
+            int fillColor = (fillAlpha << 24) | rgb;
+
+            VoxelShape shape = state.getShape(mc.level, pos);
+            if (shape.isEmpty()) {
+                ItemEspRenderer.drawProjectedBox(
+                    guiRenderState, new AABB(pos).inflate(0.002), camPos, viewProj,
+                    guiW, guiH, pxPerGuiX, pxPerGuiY, HUD_HALF_LINE_WIDTH_PX,
+                    strokeColor, fillColor
+                );
+            } else {
+                for (AABB subBox : shape.toAabbs()) {
+                    ItemEspRenderer.drawProjectedBox(
+                        guiRenderState, subBox.move(pos).inflate(0.002), camPos, viewProj,
+                        guiW, guiH, pxPerGuiX, pxPerGuiY, HUD_HALF_LINE_WIDTH_PX,
+                        strokeColor, fillColor
+                    );
+                }
+            }
         }
     }
 
