@@ -34,11 +34,15 @@ public final class ProjectedQuadRenderState implements GuiElementRenderState {
         this.x3 = x3; this.y3 = y3;
         this.argb = argb;
 
-        int minX = (int) Math.floor(Math.min(Math.min(x0, x1), Math.min(x2, x3)));
-        int minY = (int) Math.floor(Math.min(Math.min(y0, y1), Math.min(y2, y3)));
-        int maxX = (int) Math.ceil(Math.max(Math.max(x0, x1), Math.max(x2, x3)));
-        int maxY = (int) Math.ceil(Math.max(Math.max(y0, y1), Math.max(y2, y3)));
+        int minX = clampCoord((int) Math.floor(Math.min(Math.min(x0, x1), Math.min(x2, x3))));
+        int minY = clampCoord((int) Math.floor(Math.min(Math.min(y0, y1), Math.min(y2, y3))));
+        int maxX = clampCoord((int) Math.ceil(Math.max(Math.max(x0, x1), Math.max(x2, x3))));
+        int maxY = clampCoord((int) Math.ceil(Math.max(Math.max(y0, y1), Math.max(y2, y3))));
         this.bounds = new ScreenRectangle(minX, minY, Math.max(1, maxX - minX), Math.max(1, maxY - minY));
+    }
+
+    private static int clampCoord(int v) {
+        return Math.max(-4096, Math.min(8192, v));
     }
 
     @Override
