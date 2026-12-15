@@ -11,6 +11,7 @@
 		"LevelRendererMixin",
 		"MouseHandlerMixin",
 		"MultiPlayerGameModeAccessor",
+		"MultiPlayerGameModeMixin",
 		"ScreenshotMixin"
 	],
 	"injectors": {

@@ -2,6 +2,7 @@ package com.cleartags.client.gui;
 
 import com.cleartags.client.config.ClearTagsConfig;
 import com.cleartags.client.config.ClearTagsConfig.BreakIndicatorMode;
+import com.cleartags.client.config.ClearTagsConfig.CropProtectMode;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
@@ -15,7 +16,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 public class ClearTagsConfigScreen extends Screen {
-    private static final int TOTAL_PAGES = 2;
+    private static final int TOTAL_PAGES = 3;
 
     @Nullable
     private final Screen parent;
@@ -49,8 +50,10 @@ public class ClearTagsConfigScreen extends Screen {
 
         if (currentPage == 0) {
             initNametagPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, topY);
-        } else {
+        } else if (currentPage == 1) {
             initUtilityPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, topY);
+        } else {
+            initQolPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, topY);
         }
 
         // Fixed footer: Page switcher + Done button
@@ -157,7 +160,17 @@ public class ClearTagsConfigScreen extends Screen {
         this.addRenderableWidget(new StopGraceSlider(leftX, y, fullW, buttonH, cfg));
         y += rowStep;
 
-        // Row 4: Break Indicator mode selector (OFF / ONLY_OTHERS / ONLY_SELF / ALL)
+        // Row 4: Open Command Shortcuts screen directly (grouped right below Stop-Move Buffer)
+        this.addRenderableWidget(
+            Button.builder(Component.translatable("button.cleartags.open_shortcuts"), btn -> {
+                if (this.minecraft != null) {
+                    this.minecraft.gui.setScreen(new CommandShortcutScreen(this));
+                }
+            }).bounds(leftX, y, fullW, buttonH).build()
+        );
+        y += rowStep;
+
+        // Row 5: Break Indicator mode selector (OFF / ONLY_OTHERS / ONLY_SELF / ALL)
         this.addRenderableWidget(
             new CycleButton.Builder<BreakIndicatorMode>(
                 mode -> Component.translatable(mode.translationKey()),
@@ -175,16 +188,6 @@ public class ClearTagsConfigScreen extends Screen {
         );
         y += rowStep;
 
-        // Row 5: Open Command Shortcuts screen directly
-        this.addRenderableWidget(
-            Button.builder(Component.translatable("button.cleartags.open_shortcuts"), btn -> {
-                if (this.minecraft != null) {
-                    this.minecraft.gui.setScreen(new CommandShortcutScreen(this));
-                }
-            }).bounds(leftX, y, fullW, buttonH).build()
-        );
-        y += rowStep;
-
         // Row 6: MCF toggle & Show Friend Tracers toggle
         addToggle(leftX, y, colW, buttonH, "option.cleartags.mcf", cfg.mcfEnabled, v -> cfg.mcfEnabled = v);
         addToggle(rightX, y, colW, buttonH, "option.cleartags.friend_tracers", cfg.showFriendTracers, v -> cfg.showFriendTracers = v);
@@ -199,6 +202,39 @@ public class ClearTagsConfigScreen extends Screen {
                 }
             }).bounds(leftX, y, fullW, buttonH).build()
         );
+    }
+
+    private void initQolPage(
+        ClearTagsConfig cfg,
+        int leftX, int rightX, int colW, int fullW,
+        int buttonH, int rowStep, int y
+    ) {
+        // Row 1: Immature Crop Protection (OFF / HOE_ONLY / ALL)
+        this.addRenderableWidget(
+            new CycleButton.Builder<CropProtectMode>(
+                mode -> Component.translatable(mode.translationKey()),
+                () -> cfg.cropProtectMode
+            )
+                .withValues(CropProtectMode.values())
+                .create(
+                    leftX, y, fullW, buttonH,
+                    Component.translatable("option.cleartags.crop_protect"),
+                    (button, value) -> {
+                        cfg.cropProtectMode = value;
+                        ClearTagsConfig.save();
+                    }
+                )
+        );
+        y += rowStep;
+
+        // Row 2: Anti Hoe Break Farmland & Anti Hoe Till
+        addToggle(leftX, y, colW, buttonH, "option.cleartags.no_hoe_break_farmland", cfg.preventHoeBreakFarmland, v -> cfg.preventHoeBreakFarmland = v);
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.no_hoe_till", cfg.preventHoeTill, v -> cfg.preventHoeTill = v);
+        y += rowStep;
+
+        // Row 3: Anti Shovel Path & Anti Axe Strip
+        addToggle(leftX, y, colW, buttonH, "option.cleartags.no_shovel_path", cfg.preventShovelPath, v -> cfg.preventShovelPath = v);
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.no_axe_strip", cfg.preventAxeStrip, v -> cfg.preventAxeStrip = v);
     }
 
     private void switchPage(int newPage) {
@@ -222,7 +258,11 @@ public class ClearTagsConfigScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
-        String pageTitleKey = currentPage == 0 ? "screen.cleartags.page1" : "screen.cleartags.page2";
+        String pageTitleKey = switch (currentPage) {
+            case 0 -> "screen.cleartags.page1";
+            case 1 -> "screen.cleartags.page2";
+            default -> "screen.cleartags.page3";
+        };
         Component header = Component.translatable(
             "screen.cleartags.header_format",
             Component.translatable(pageTitleKey),
@@ -231,13 +271,21 @@ public class ClearTagsConfigScreen extends Screen {
         );
         graphics.centeredText(this.font, header, this.width / 2, 16, 0xFFFFFFFF);
 
+        int topY = Math.max(34, (this.height - (8 * 24 + 24)) / 2);
         if (currentPage == 1) {
-            int topY = Math.max(34, (this.height - (8 * 24 + 24)) / 2);
             graphics.centeredText(
                 this.font,
                 Component.translatable("hint.cleartags.shortcuts_key"),
                 this.width / 2,
                 topY + 7 * 24 + 32,
+                0xFFAAAAAA
+            );
+        } else if (currentPage == 2) {
+            graphics.centeredText(
+                this.font,
+                Component.translatable("hint.cleartags.crop_protect"),
+                this.width / 2,
+                topY + 3 * 24 + 8,
                 0xFFAAAAAA
             );
         }
