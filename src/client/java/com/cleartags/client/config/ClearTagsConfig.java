@@ -36,7 +36,8 @@ public final class ClearTagsConfig {
     public boolean showHealth = true;
     public boolean antiBot = true;
     public boolean showTracers = true;
-    public boolean showSkeleton = false;
+    public boolean showSkeleton = false; // legacy field kept for config migration -> playerEspMode
+    public PlayerEspMode playerEspMode = null;
     public boolean showSelf = false;
 
     public int configVersion = 0;
@@ -67,6 +68,25 @@ public final class ClearTagsConfig {
     public boolean showFriendTracers = false;
     public List<String> friends = null;
     public List<CommandShortcut> shortcuts = null;
+
+    public enum PlayerEspMode {
+        OFF("option.cleartags.player_esp.off"),
+        SKELETON("option.cleartags.player_esp.skeleton"),
+        HITBOX_OUTLINE("option.cleartags.player_esp.hitbox_outline"),
+        HITBOX_FILLED("option.cleartags.player_esp.hitbox_filled"),
+        OUTLINE_ONLY("option.cleartags.player_esp.outline_only"),
+        OUTLINE_FILLED("option.cleartags.player_esp.outline_filled");
+
+        private final String translationKey;
+
+        PlayerEspMode(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+    }
 
     public enum BreakIndicatorMode {
         OFF("option.cleartags.break_mode.off"),
@@ -313,6 +333,10 @@ public final class ClearTagsConfig {
         nearTagScale = clampScale(nearTagScale, 1.30f);
         farTagScale = clampScale(farTagScale, 0.55f);
         stopMoveGraceTicks = Math.max(MIN_STOP_GRACE_TICKS, Math.min(MAX_STOP_GRACE_TICKS, stopMoveGraceTicks));
+        if (playerEspMode == null) {
+            playerEspMode = showSkeleton ? PlayerEspMode.SKELETON : PlayerEspMode.OFF;
+        }
+        showSkeleton = (playerEspMode == PlayerEspMode.SKELETON);
         if (breakIndicatorMode == null) {
             breakIndicatorMode = BreakIndicatorMode.ALL;
         }

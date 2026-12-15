@@ -6,6 +6,7 @@ import com.cleartags.client.config.ClearTagsConfig.CropProtectMode;
 import com.cleartags.client.config.ClearTagsConfig.FishReminderMode;
 import com.cleartags.client.config.ClearTagsConfig.ItemEspMode;
 import com.cleartags.client.config.ClearTagsConfig.ItemEspStyle;
+import com.cleartags.client.config.ClearTagsConfig.PlayerEspMode;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
@@ -135,9 +136,24 @@ public class ClearTagsConfigScreen extends Screen {
         addToggle(rightX, y, colW, buttonH, "option.cleartags.antibot", cfg.antiBot, v -> cfg.antiBot = v);
         y += rowStep;
 
-        // Row 6: Tracers & Skeleton
+        // Row 6: Tracers & Player ESP (OFF / Skeleton / Hitbox / Hitbox Filled / Outline / Outline Filled)
         addToggle(leftX, y, colW, buttonH, "option.cleartags.show_tracers", cfg.showTracers, v -> cfg.showTracers = v);
-        addToggle(rightX, y, colW, buttonH, "option.cleartags.show_skeleton", cfg.showSkeleton, v -> cfg.showSkeleton = v);
+        this.addRenderableWidget(
+            new CycleButton.Builder<PlayerEspMode>(
+                mode -> Component.translatable(mode.translationKey()),
+                () -> cfg.playerEspMode
+            )
+                .withValues(PlayerEspMode.values())
+                .create(
+                    rightX, y, colW, buttonH,
+                    Component.translatable("option.cleartags.player_esp"),
+                    (button, value) -> {
+                        cfg.playerEspMode = value;
+                        cfg.showSkeleton = (value == PlayerEspMode.SKELETON);
+                        ClearTagsConfig.save();
+                    }
+                )
+        );
         y += rowStep;
 
         // Row 7: Show Self Nametag (for Freecam / F5)

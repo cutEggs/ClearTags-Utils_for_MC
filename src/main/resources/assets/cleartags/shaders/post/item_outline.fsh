@@ -18,16 +18,24 @@ layout(location = 0) in vec2 texCoord;
 layout(location = 0) out vec4 fragColor;
 
 void main() {
-    vec2 oneTexel = 1.0 / InSize;
-    vec4 center = texture(InSampler, texCoord);
+    ivec2 maxCoord = ivec2(InSize) - ivec2(1);
+    ivec2 pixelCoord = clamp(ivec2(floor(texCoord * InSize)), ivec2(0), maxCoord);
+    vec4 center = texelFetch(InSampler, pixelCoord, 0);
 
-    // Inside the item's exact 3D silhouette (wall-piercing because entity_outline has no depth test)
+    // Inside an entity's exact 3D silhouette (wall-piercing because entity_outline has no depth test)
     if (center.a > 0.01) {
         if (FillAlpha > 0.001) {
-            fragColor = vec4(center.rgb, FillAlpha);
-        } else {
-            fragColor = vec4(0.0);
+            // Decode per-entity 3-bit RGB LSB signature: (r&1==0, g&1==1, b&1==0) -> filled
+            int rByte = int(floor(center.r * 255.0 + 0.5));
+            int gByte = int(floor(center.g * 255.0 + 0.5));
+            int bByte = int(floor(center.b * 255.0 + 0.5));
+            bool wantsFill = ((rByte & 1) == 0) && ((gByte & 1) == 1) && ((bByte & 1) == 0);
+            if (wantsFill) {
+                fragColor = vec4(center.rgb, FillAlpha);
+                return;
+            }
         }
+        fragColor = vec4(0.0);
         return;
     }
 
@@ -44,7 +52,7 @@ void main() {
             if (abs(dx) > r) continue;
             float dSq = float(dx * dx + dy * dy);
             if (dSq == 0.0 || dSq > rSq) continue;
-            vec4 s = texture(InSampler, texCoord + vec2(float(dx), float(dy)) * oneTexel);
+            vec4 s = texelFetch(InSampler, clamp(pixelCoord + ivec2(dx, dy), ivec2(0), maxCoord), 0);
             if (s.a > 0.01 && dSq < bestDistSq) {
                 bestDistSq = dSq;
                 bestColor = s.rgb;
