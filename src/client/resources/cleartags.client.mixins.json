@@ -6,8 +6,11 @@
 		"AvatarRendererMixin",
 		"ChatComponentMixin",
 		"ChatScreenMixin",
+		"ClientLevelAccessor",
 		"KeyMappingMixin",
+		"LevelRendererMixin",
 		"MouseHandlerMixin",
+		"MultiPlayerGameModeAccessor",
 		"ScreenshotMixin"
 	],
 	"injectors": {
