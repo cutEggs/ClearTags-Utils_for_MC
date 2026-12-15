@@ -48,6 +48,11 @@ public final class ClearTagsConfig {
     public boolean altClickCopyChat = true;
     public boolean infiniteChat = true;
     public BreakIndicatorMode breakIndicatorMode = BreakIndicatorMode.ALL;
+    public CropProtectMode cropProtectMode = CropProtectMode.HOE_ONLY;
+    public boolean preventHoeBreakFarmland = false;
+    public boolean preventHoeTill = false;
+    public boolean preventShovelPath = false;
+    public boolean preventAxeStrip = false;
     public int stopMoveGraceTicks = 0; // 0 (off) to 4 ticks (0.20s)
     public boolean mcfEnabled = true;
     public boolean showFriendTracers = false;
@@ -63,6 +68,22 @@ public final class ClearTagsConfig {
         private final String translationKey;
 
         BreakIndicatorMode(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+    }
+
+    public enum CropProtectMode {
+        OFF("option.cleartags.crop_mode.off"),
+        HOE_ONLY("option.cleartags.crop_mode.hoe_only"),
+        ALL("option.cleartags.crop_mode.all");
+
+        private final String translationKey;
+
+        CropProtectMode(String translationKey) {
             this.translationKey = translationKey;
         }
 
@@ -236,6 +257,9 @@ public final class ClearTagsConfig {
         stopMoveGraceTicks = Math.max(MIN_STOP_GRACE_TICKS, Math.min(MAX_STOP_GRACE_TICKS, stopMoveGraceTicks));
         if (breakIndicatorMode == null) {
             breakIndicatorMode = BreakIndicatorMode.ALL;
+        }
+        if (cropProtectMode == null) {
+            cropProtectMode = CropProtectMode.HOE_ONLY;
         }
     }
 

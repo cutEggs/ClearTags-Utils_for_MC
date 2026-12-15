@@ -1,0 +1,136 @@
+package com.cleartags.client.util;
+
+import com.cleartags.client.config.ClearTagsConfig;
+import com.cleartags.client.config.ClearTagsConfig.CropProtectMode;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CocoaBlock;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.NetherWartBlock;
+import net.minecraft.world.level.block.PitcherCropBlock;
+import net.minecraft.world.level.block.SweetBerryBushBlock;
+import net.minecraft.world.level.block.state.BlockState;
+
+public final class CropProtectionHelper {
+    private CropProtectionHelper() {}
+
+    /**
+     * Checks left-click block breaking protections (immature crops & hoe-breaking farmland).
+     * Hold Shift (sneak) to bypass.
+     */
+    public static boolean shouldBlockBreak(Minecraft mc, BlockPos pos) {
+        if (mc == null || mc.level == null || mc.player == null || pos == null) return false;
+
+        // Allow intentional breaking while holding Shift (sneaking)
+        if (mc.player.isShiftKeyDown()) return false;
+
+        ClearTagsConfig cfg = ClearTagsConfig.get();
+        BlockState state = mc.level.getBlockState(pos);
+        boolean holdingHoe = mc.player.getMainHandItem().is(ItemTags.HOES);
+
+        // 1. Prevent hoe from breaking farmland
+        if (cfg.preventHoeBreakFarmland && holdingHoe && state.is(Blocks.FARMLAND)) {
+            return true;
+        }
+
+        // 2. Prevent breaking immature crops
+        CropProtectMode mode = cfg.cropProtectMode;
+        if (mode != null && mode != CropProtectMode.OFF) {
+            if (mode == CropProtectMode.ALL || holdingHoe) {
+                if (isImmatureCrop(state)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Checks right-click tool-use protections (hoe till, shovel path, axe strip).
+     * Returning true causes useItemOn to return InteractionResult.FAIL, stopping the entire right-click
+     * cleanly without sending any packet or falling through to the offhand.
+     * Hold Shift (sneak) to bypass.
+     */
+    public static boolean shouldBlockUseOn(Minecraft mc, LocalPlayer player, InteractionHand hand, BlockPos pos) {
+        if (mc == null || mc.level == null || player == null || pos == null) return false;
+        if (player.isShiftKeyDown()) return false;
+
+        ClearTagsConfig cfg = ClearTagsConfig.get();
+        ItemStack stack = player.getItemInHand(hand);
+        if (stack.isEmpty()) return false;
+
+        BlockState state = mc.level.getBlockState(pos);
+
+        // 1. Prevent hoe tilling dirt/grass/path into farmland
+        if (cfg.preventHoeTill && stack.is(ItemTags.HOES) && isTillableBlock(state)) {
+            return true;
+        }
+
+        // 2. Prevent shovel flattening dirt/grass into dirt path
+        if (cfg.preventShovelPath && stack.is(ItemTags.SHOVELS) && isFlattenableBlock(state)) {
+            return true;
+        }
+
+        // 3. Prevent axe stripping logs / wood / bamboo blocks
+        if (cfg.preventAxeStrip && stack.is(ItemTags.AXES) && isStrippableLog(state)) {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static boolean isImmatureCrop(BlockState state) {
+        Block block = state.getBlock();
+        if (block instanceof CropBlock crop) {
+            return !crop.isMaxAge(state);
+        }
+        if (block instanceof NetherWartBlock) {
+            return state.getValue(NetherWartBlock.AGE) < NetherWartBlock.MAX_AGE;
+        }
+        if (block instanceof CocoaBlock) {
+            return state.getValue(CocoaBlock.AGE) < CocoaBlock.MAX_AGE;
+        }
+        if (block instanceof SweetBerryBushBlock) {
+            return state.getValue(SweetBerryBushBlock.AGE) < SweetBerryBushBlock.MAX_AGE;
+        }
+        if (block instanceof PitcherCropBlock) {
+            return state.getValue(PitcherCropBlock.AGE) < PitcherCropBlock.MAX_AGE;
+        }
+        return false;
+    }
+
+    private static boolean isTillableBlock(BlockState state) {
+        return state.is(Blocks.GRASS_BLOCK)
+            || state.is(Blocks.DIRT_PATH)
+            || state.is(Blocks.DIRT)
+            || state.is(Blocks.COARSE_DIRT)
+            || state.is(Blocks.ROOTED_DIRT);
+    }
+
+    private static boolean isFlattenableBlock(BlockState state) {
+        return state.is(Blocks.GRASS_BLOCK)
+            || state.is(Blocks.DIRT)
+            || state.is(Blocks.PODZOL)
+            || state.is(Blocks.COARSE_DIRT)
+            || state.is(Blocks.MYCELIUM)
+            || state.is(Blocks.ROOTED_DIRT);
+    }
+
+    private static boolean isStrippableLog(BlockState state) {
+        if (!state.is(BlockTags.LOGS) && !state.is(BlockTags.BAMBOO_BLOCKS)) {
+            return false;
+        }
+        Identifier key = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        return key != null && !key.getPath().startsWith("stripped_");
+    }
+}
