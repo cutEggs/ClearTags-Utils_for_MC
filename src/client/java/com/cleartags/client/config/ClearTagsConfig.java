@@ -16,6 +16,8 @@ public final class ClearTagsConfig {
     public static final float MIN_SCALE_LIMIT = 0.15f;
     public static final float MAX_SCALE_LIMIT = 3.00f;
     public static final int SHORTCUT_SLOT_COUNT = 12; // 4 x 3 grid
+    public static final int MIN_STOP_GRACE_TICKS = 0;
+    public static final int MAX_STOP_GRACE_TICKS = 4;
     private static final int CURRENT_CONFIG_VERSION = 4;
 
     private static final Logger LOGGER = LoggerFactory.getLogger("cleartags");
@@ -40,8 +42,12 @@ public final class ClearTagsConfig {
     public float nearTagScale = 1.30f;
     public float farTagScale = 0.55f;
 
-    // Utility features (Page 2)
+    // Utility & Friends (Page 2)
     public boolean autoSprint = true;
+    public int stopMoveGraceTicks = 0; // 0 (off) to 4 ticks (0.20s)
+    public boolean mcfEnabled = true;
+    public boolean showFriendTracers = false;
+    public List<String> friends = null;
     public List<CommandShortcut> shortcuts = null;
 
     public static final class CommandShortcut {
@@ -79,8 +85,9 @@ public final class ClearTagsConfig {
                 instance = loaded != null ? loaded : new ClearTagsConfig();
                 boolean migrated = instance.migrateIfNeeded();
                 boolean fixedShortcuts = instance.ensureShortcutsInitialized();
+                boolean fixedFriends = instance.ensureFriendsInitialized();
                 instance.clamp();
-                if (migrated || fixedShortcuts) {
+                if (migrated || fixedShortcuts || fixedFriends) {
                     save();
                 }
                 return;
@@ -91,6 +98,7 @@ public final class ClearTagsConfig {
         instance = new ClearTagsConfig();
         instance.configVersion = CURRENT_CONFIG_VERSION;
         instance.ensureShortcutsInitialized();
+        instance.ensureFriendsInitialized();
         save();
     }
 
@@ -99,12 +107,56 @@ public final class ClearTagsConfig {
             instance = new ClearTagsConfig();
         }
         instance.ensureShortcutsInitialized();
+        instance.ensureFriendsInitialized();
         instance.clamp();
         try {
             Files.createDirectories(CONFIG_PATH.getParent());
             Files.writeString(CONFIG_PATH, GSON.toJson(instance));
         } catch (IOException e) {
             LOGGER.error("Failed to save ClearTags config", e);
+        }
+    }
+
+    public boolean isFriend(String playerName) {
+        if (playerName == null || playerName.isBlank()) return false;
+        ensureFriendsInitialized();
+        for (String friend : friends) {
+            if (friend.equalsIgnoreCase(playerName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean addFriend(String playerName) {
+        if (playerName == null) return false;
+        String trimmed = playerName.trim();
+        if (trimmed.isEmpty() || isFriend(trimmed)) return false;
+        friends.add(trimmed);
+        save();
+        return true;
+    }
+
+    public boolean removeFriend(String playerName) {
+        if (playerName == null || playerName.isBlank()) return false;
+        ensureFriendsInitialized();
+        boolean removed = friends.removeIf(f -> f.equalsIgnoreCase(playerName.trim()));
+        if (removed) {
+            save();
+        }
+        return removed;
+    }
+
+    /**
+     * Toggles friend status. Returns true if added, false if removed.
+     */
+    public boolean toggleFriend(String playerName) {
+        if (isFriend(playerName)) {
+            removeFriend(playerName);
+            return false;
+        } else {
+            addFriend(playerName);
+            return true;
         }
     }
 
@@ -116,6 +168,15 @@ public final class ClearTagsConfig {
             return true;
         }
         return false;
+    }
+
+    private boolean ensureFriendsInitialized() {
+        if (friends == null) {
+            friends = new ArrayList<>();
+            return true;
+        }
+        boolean changed = friends.removeIf(f -> f == null || f.isBlank());
+        return changed;
     }
 
     private boolean ensureShortcutsInitialized() {
@@ -151,6 +212,7 @@ public final class ClearTagsConfig {
     private void clamp() {
         nearTagScale = clampScale(nearTagScale, 1.30f);
         farTagScale = clampScale(farTagScale, 0.55f);
+        stopMoveGraceTicks = Math.max(MIN_STOP_GRACE_TICKS, Math.min(MAX_STOP_GRACE_TICKS, stopMoveGraceTicks));
     }
 
     private static float clampScale(float value, float fallback) {

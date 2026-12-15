@@ -49,7 +49,7 @@ public class ClearTagsConfigScreen extends Screen {
         if (currentPage == 0) {
             initNametagPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, topY);
         } else {
-            initUtilityPage(cfg, leftX, fullW, buttonH, rowStep, topY);
+            initUtilityPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, topY);
         }
 
         // Fixed footer: Page switcher + Done button
@@ -139,18 +139,38 @@ public class ClearTagsConfigScreen extends Screen {
 
     private void initUtilityPage(
         ClearTagsConfig cfg,
-        int leftX, int fullW,
+        int leftX, int rightX, int colW, int fullW,
         int buttonH, int rowStep, int y
     ) {
         // Row 1: Auto Toggle Sprint
         addToggle(leftX, y, fullW, buttonH, "option.cleartags.auto_sprint", cfg.autoSprint, v -> cfg.autoSprint = v);
-        y += rowStep + 6;
+        y += rowStep;
 
-        // Row 2: Open Command Shortcuts screen directly
+        // Row 2: Stop Moving After Command grace ticks slider (0 - 4 ticks)
+        this.addRenderableWidget(new StopGraceSlider(leftX, y, fullW, buttonH, cfg));
+        y += rowStep;
+
+        // Row 3: Open Command Shortcuts screen directly
         this.addRenderableWidget(
             Button.builder(Component.translatable("button.cleartags.open_shortcuts"), btn -> {
                 if (this.minecraft != null) {
                     this.minecraft.gui.setScreen(new CommandShortcutScreen(this));
+                }
+            }).bounds(leftX, y, fullW, buttonH).build()
+        );
+        y += rowStep + 6;
+
+        // Row 4: MCF toggle & Show Friend Tracers toggle
+        addToggle(leftX, y, colW, buttonH, "option.cleartags.mcf", cfg.mcfEnabled, v -> cfg.mcfEnabled = v);
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.friend_tracers", cfg.showFriendTracers, v -> cfg.showFriendTracers = v);
+        y += rowStep;
+
+        // Row 5: Edit Friend List button
+        int friendCount = cfg.friends != null ? cfg.friends.size() : 0;
+        this.addRenderableWidget(
+            Button.builder(Component.translatable("button.cleartags.edit_friends", friendCount), btn -> {
+                if (this.minecraft != null) {
+                    this.minecraft.gui.setScreen(new FriendListScreen(this));
                 }
             }).bounds(leftX, y, fullW, buttonH).build()
         );
@@ -187,12 +207,12 @@ public class ClearTagsConfigScreen extends Screen {
         graphics.centeredText(this.font, header, this.width / 2, 16, 0xFFFFFFFF);
 
         if (currentPage == 1) {
-            int topY = Math.max(38, (this.height - (8 * 24 + 20)) / 2);
+            int topY = Math.max(34, (this.height - (8 * 24 + 24)) / 2);
             graphics.centeredText(
                 this.font,
                 Component.translatable("hint.cleartags.shortcuts_key"),
                 this.width / 2,
-                topY + 2 * 24 + 18,
+                topY + 5 * 24 + 16,
                 0xFFAAAAAA
             );
         }
@@ -250,6 +270,43 @@ public class ClearTagsConfigScreen extends Screen {
         @Override
         protected void applyValue() {
             setter.accept(normalizedToScale());
+            ClearTagsConfig.save();
+        }
+    }
+
+    private static final class StopGraceSlider extends AbstractSliderButton {
+        private final ClearTagsConfig config;
+
+        StopGraceSlider(int x, int y, int width, int height, ClearTagsConfig config) {
+            super(x, y, width, height, Component.empty(), ticksToNormalized(config.stopMoveGraceTicks));
+            this.config = config;
+            updateMessage();
+        }
+
+        private static double ticksToNormalized(int ticks) {
+            int range = ClearTagsConfig.MAX_STOP_GRACE_TICKS - ClearTagsConfig.MIN_STOP_GRACE_TICKS;
+            return (double) (ticks - ClearTagsConfig.MIN_STOP_GRACE_TICKS) / range;
+        }
+
+        private int normalizedToTicks() {
+            int range = ClearTagsConfig.MAX_STOP_GRACE_TICKS - ClearTagsConfig.MIN_STOP_GRACE_TICKS;
+            return ClearTagsConfig.MIN_STOP_GRACE_TICKS + (int) Math.round(this.value * range);
+        }
+
+        @Override
+        protected void updateMessage() {
+            int ticks = normalizedToTicks();
+            if (ticks <= 0) {
+                this.setMessage(Component.translatable("option.cleartags.stop_grace_off"));
+            } else {
+                String seconds = String.format("%.2fs", ticks * 0.05);
+                this.setMessage(Component.translatable("option.cleartags.stop_grace_ticks", ticks, seconds));
+            }
+        }
+
+        @Override
+        protected void applyValue() {
+            this.config.stopMoveGraceTicks = normalizedToTicks();
             ClearTagsConfig.save();
         }
     }

@@ -12,16 +12,22 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Camera;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3fc;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.Optional;
 import java.util.Set;
 
 public class ClearTagsClient implements ClientModInitializer {
@@ -139,7 +145,7 @@ public class ClearTagsClient implements ClientModInitializer {
         }
 
         latchedReleaseKeys.clear();
-        stopMoveGraceTicks = 4; // ~200ms safety buffer against stray key presses
+        stopMoveGraceTicks = ClearTagsConfig.get().stopMoveGraceTicks;
 
         if (mc.options != null) {
             Options opt = mc.options;
@@ -186,5 +192,64 @@ public class ClearTagsClient implements ClientModInitializer {
             || key == options.keyJump
             || key == options.keyShift
             || key == options.keySprint;
+    }
+
+    private static final double MCF_MAX_RANGE = 12.0;
+
+    /**
+     * Middle-Click Friend (MCF): checks direct crosshair entity first, then raycasts up to 12 blocks
+     * (respecting block occlusion so middle-clicking blocks never friends players behind walls).
+     * Returns true if a player was targeted and toggled.
+     */
+    public static boolean tryMiddleClickFriend(Minecraft mc) {
+        if (mc.level == null || mc.player == null) return false;
+
+        ClearTagsConfig cfg = ClearTagsConfig.get();
+        AbstractClientPlayer target = null;
+
+        if (mc.crosshairPickEntity instanceof AbstractClientPlayer picked && picked != mc.player) {
+            if (!cfg.antiBot || !AntiBotFilter.isBot(mc, picked)) {
+                target = picked;
+            }
+        }
+
+        if (target == null) {
+            Camera camera = mc.gameRenderer.mainCamera();
+            if (camera.isInitialized()) {
+                Vec3 start = camera.position();
+                double maxRange = MCF_MAX_RANGE;
+                if (mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.BLOCK) {
+                    maxRange = Math.min(maxRange, start.distanceTo(mc.hitResult.getLocation()));
+                }
+
+                Vector3fc fwd = camera.forwardVector();
+                Vec3 end = start.add(fwd.x() * maxRange, fwd.y() * maxRange, fwd.z() * maxRange);
+
+                double bestDistSq = maxRange * maxRange;
+                for (AbstractClientPlayer candidate : mc.level.players()) {
+                    if (candidate == mc.player || candidate.isRemoved()) continue;
+                    if (cfg.antiBot && AntiBotFilter.isBot(mc, candidate)) continue;
+
+                    Optional<Vec3> hit = candidate.getBoundingBox().inflate(0.15).clip(start, end);
+                    if (hit.isPresent()) {
+                        double distSq = start.distanceToSqr(hit.get());
+                        if (distSq < bestDistSq) {
+                            bestDistSq = distSq;
+                            target = candidate;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (target == null) return false;
+
+        String name = target.getName().getString();
+        boolean added = cfg.toggleFriend(name);
+        Component msg = added
+            ? Component.translatable("message.cleartags.friend_added", name).withStyle(ChatFormatting.AQUA)
+            : Component.translatable("message.cleartags.friend_removed", name).withStyle(ChatFormatting.RED);
+        mc.player.sendOverlayMessage(msg);
+        return true;
     }
 }
