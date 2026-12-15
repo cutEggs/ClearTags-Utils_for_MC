@@ -13,7 +13,7 @@ This document provides persistent context for AI agents working in this reposito
     $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
     .\gradlew.bat --no-daemon build
     ```
-- **Output Artifact**: `build/libs/cleartags-1.0.1.jar` (pure client-side mod, `"environment": "client"` in `fabric.mod.json`)
+- **Output Artifact**: `build/libs/cleartags-1.0.2.jar` (pure client-side mod, `"environment": "client"` in `fabric.mod.json`)
 - **Source Layout**: Split environment source sets (`src/client/java`, `src/client/resources`, `src/main/resources`). All mod Java code lives under `src/client/java/com/cleartags/client/`.
 
 ## 2. Critical Minecraft 26.3 API Notes (Avoid Stale 1.20/1.21 APIs!)
