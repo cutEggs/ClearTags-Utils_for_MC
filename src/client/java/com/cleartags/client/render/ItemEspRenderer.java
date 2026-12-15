@@ -273,29 +273,67 @@ public final class ItemEspRenderer {
         }
         if (!anyInFront) return;
 
-        // Exact projected 3D trapezoid faces (front-facing faces only -> zero double-blend, zero rectangular spill!)
-        if (fillColor != 0 && guiRenderState != null) {
-            for (int[] face : BOX_FACES) {
-                int i0 = face[0], i1 = face[1], i2 = face[2], i3 = face[3];
-                if (!valid[i0] || !valid[i1] || !valid[i2] || !valid[i3]) continue;
+        // Exact projected 3D trapezoid faces with near-plane polygon clipping (handles close-up / looking down cleanly)
+        if (fillColor != 0) {
+            boolean[] faceVisible = {
+                camPos.z > box.maxZ, // +Z front
+                camPos.z < box.minZ, // -Z back
+                camPos.y > box.maxY, // +Y top
+                camPos.y < box.minY, // -Y bottom
+                camPos.x > box.maxX, // +X right
+                camPos.x < box.minX  // -X left
+            };
+            Vector4f[] poly = new Vector4f[5];
+            float[] px = new float[5];
+            float[] py = new float[5];
 
-                float x0 = sx[i0], y0 = sy[i0];
-                float x1 = sx[i1], y1 = sy[i1];
-                float x2 = sx[i2], y2 = sy[i2];
-                float x3 = sx[i3], y3 = sy[i3];
+            for (int f = 0; f < BOX_FACES.length; f++) {
+                if (!faceVisible[f]) continue;
+                int[] face = BOX_FACES[f];
 
-                // Skip off-screen quads completely
-                float maxX = Math.max(Math.max(x0, x1), Math.max(x2, x3));
-                float minX = Math.min(Math.min(x0, x1), Math.min(x2, x3));
-                float maxY = Math.max(Math.max(y0, y1), Math.max(y2, y3));
-                float minY = Math.min(Math.min(y0, y1), Math.min(y2, y3));
+                int count = clipFaceNearPlane(
+                    clipCorners[face[0]],
+                    clipCorners[face[1]],
+                    clipCorners[face[2]],
+                    clipCorners[face[3]],
+                    poly
+                );
+                if (count < 3) continue;
+
+                float minX = Float.POSITIVE_INFINITY, maxX = Float.NEGATIVE_INFINITY;
+                float minY = Float.POSITIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
+                for (int k = 0; k < count; k++) {
+                    Vector4f c = poly[k];
+                    float x = ((c.x / c.w) * 0.5f + 0.5f) * guiW;
+                    float y = (1.0f - ((c.y / c.w) * 0.5f + 0.5f)) * guiH;
+                    px[k] = x;
+                    py[k] = y;
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
                 if (maxX < 0 || minX > guiW || maxY < 0 || minY > guiH) continue;
 
-                // Back-face cull in Y-down screen space: front-facing faces have cross < 0
-                float cross = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
-                if (cross < -0.05f) {
+                // Ensure front-facing winding in Y-down screen space (cross < 0)
+                float cross = (px[1] - px[0]) * (py[2] - py[0]) - (py[1] - py[0]) * (px[2] - px[0]);
+                if (cross >= -0.05f) continue;
+
+                if (count == 3) {
                     guiRenderState.addGuiElement(
-                        new ProjectedQuadRenderState(x0, y0, x1, y1, x2, y2, x3, y3, fillColor)
+                        new ProjectedQuadRenderState(px[0], py[0], px[1], py[1], px[2], py[2], px[2], py[2], fillColor)
+                    );
+                } else if (count == 4) {
+                    guiRenderState.addGuiElement(
+                        new ProjectedQuadRenderState(px[0], py[0], px[1], py[1], px[2], py[2], px[3], py[3], fillColor)
+                    );
+                } else {
+                    // 5-vertex clipped pentagon -> 1 quad + 1 triangle (zero overlap)
+                    guiRenderState.addGuiElement(
+                        new ProjectedQuadRenderState(px[0], py[0], px[1], py[1], px[2], py[2], px[3], py[3], fillColor)
+                    );
+                    guiRenderState.addGuiElement(
+                        new ProjectedQuadRenderState(px[0], py[0], px[3], py[3], px[4], py[4], px[4], py[4], fillColor)
                     );
                 }
             }
@@ -312,6 +350,31 @@ public final class ItemEspRenderer {
                 );
             }
         }
+    }
+
+    private static int clipFaceNearPlane(
+        Vector4f v0, Vector4f v1, Vector4f v2, Vector4f v3,
+        Vector4f[] out
+    ) {
+        Vector4f[] in = {v0, v1, v2, v3};
+        int outCount = 0;
+        Vector4f prev = in[3];
+        boolean prevInside = prev.w > NEAR_CLIP_W;
+
+        for (int i = 0; i < 4; i++) {
+            Vector4f curr = in[i];
+            boolean currInside = curr.w > NEAR_CLIP_W;
+            if (currInside != prevInside) {
+                float t = (NEAR_CLIP_W - prev.w) / (curr.w - prev.w);
+                out[outCount++] = new Vector4f(prev).lerp(curr, t);
+            }
+            if (currInside) {
+                out[outCount++] = curr;
+            }
+            prev = curr;
+            prevInside = currInside;
+        }
+        return outCount;
     }
 
     private static float[] projectClippedEdge(Vector4f aIn, Vector4f bIn, int guiW, int guiH) {
