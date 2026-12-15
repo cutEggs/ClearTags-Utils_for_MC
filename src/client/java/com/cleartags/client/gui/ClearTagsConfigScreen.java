@@ -3,6 +3,7 @@ package com.cleartags.client.gui;
 import com.cleartags.client.config.ClearTagsConfig;
 import com.cleartags.client.config.ClearTagsConfig.BreakIndicatorMode;
 import com.cleartags.client.config.ClearTagsConfig.CropProtectMode;
+import com.cleartags.client.config.ClearTagsConfig.FishReminderMode;
 import com.cleartags.client.config.ClearTagsConfig.ItemEspMode;
 import com.cleartags.client.config.ClearTagsConfig.ItemEspStyle;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -172,7 +173,7 @@ public class ClearTagsConfigScreen extends Screen {
         );
         y += rowStep;
 
-        // Row 5: Break Indicator mode selector (OFF / ONLY_OTHERS / ONLY_SELF / ALL)
+        // Row 5: Break Indicator mode selector & Chat Reminder toggle
         this.addRenderableWidget(
             new CycleButton.Builder<BreakIndicatorMode>(
                 mode -> Component.translatable(mode.translationKey()),
@@ -180,7 +181,7 @@ public class ClearTagsConfigScreen extends Screen {
             )
                 .withValues(BreakIndicatorMode.values())
                 .create(
-                    leftX, y, fullW, buttonH,
+                    leftX, y, colW, buttonH,
                     Component.translatable("option.cleartags.break_indicator"),
                     (button, value) -> {
                         cfg.breakIndicatorMode = value;
@@ -188,6 +189,7 @@ public class ClearTagsConfigScreen extends Screen {
                     }
                 )
         );
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.chat_reminder", cfg.chatReminder, v -> cfg.chatReminder = v);
         y += rowStep;
 
         // Row 6: MCF toggle & Show Friend Tracers toggle
@@ -239,9 +241,23 @@ public class ClearTagsConfigScreen extends Screen {
         addToggle(rightX, y, colW, buttonH, "option.cleartags.no_axe_strip", cfg.preventAxeStrip, v -> cfg.preventAxeStrip = v);
         y += rowStep;
 
-        // Row 4: Anti Axe Break Melon/Pumpkin Stems & Chat Reminder
+        // Row 4: Anti Axe Break Melon/Pumpkin Stems & Fish Reminder (OFF / SOUND / TEXT_AND_SOUND)
         addToggle(leftX, y, colW, buttonH, "option.cleartags.no_axe_break_stems", cfg.preventAxeBreakStems, v -> cfg.preventAxeBreakStems = v);
-        addToggle(rightX, y, colW, buttonH, "option.cleartags.chat_reminder", cfg.chatReminder, v -> cfg.chatReminder = v);
+        this.addRenderableWidget(
+            new CycleButton.Builder<FishReminderMode>(
+                mode -> Component.translatable(mode.translationKey()),
+                () -> cfg.fishReminderMode
+            )
+                .withValues(FishReminderMode.values())
+                .create(
+                    rightX, y, colW, buttonH,
+                    Component.translatable("option.cleartags.fish_reminder"),
+                    (button, value) -> {
+                        cfg.fishReminderMode = value;
+                        ClearTagsConfig.save();
+                    }
+                )
+        );
         y += rowStep;
 
         // Row 5: Dropped Item ESP mode (OFF / ON / ON + NAME)
