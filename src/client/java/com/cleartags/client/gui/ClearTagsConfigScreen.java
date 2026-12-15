@@ -142,15 +142,21 @@ public class ClearTagsConfigScreen extends Screen {
         int leftX, int rightX, int colW, int fullW,
         int buttonH, int rowStep, int y
     ) {
-        // Row 1: Auto Toggle Sprint
-        addToggle(leftX, y, fullW, buttonH, "option.cleartags.auto_sprint", cfg.autoSprint, v -> cfg.autoSprint = v);
+        // Row 1: Auto Toggle Sprint & F2 Auto-Copy Screenshot
+        addToggle(leftX, y, colW, buttonH, "option.cleartags.auto_sprint", cfg.autoSprint, v -> cfg.autoSprint = v);
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.auto_copy_screenshot", cfg.autoCopyScreenshot, v -> cfg.autoCopyScreenshot = v);
         y += rowStep;
 
-        // Row 2: Stop Moving After Command grace ticks slider (0 - 4 ticks)
+        // Row 2: Alt+Click Copy Chat & Infinite Chat History
+        addToggle(leftX, y, colW, buttonH, "option.cleartags.alt_copy_chat", cfg.altClickCopyChat, v -> cfg.altClickCopyChat = v);
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.infinite_chat", cfg.infiniteChat, v -> cfg.infiniteChat = v);
+        y += rowStep;
+
+        // Row 3: Stop Moving After Command grace ticks slider (0 - 4 ticks)
         this.addRenderableWidget(new StopGraceSlider(leftX, y, fullW, buttonH, cfg));
         y += rowStep;
 
-        // Row 3: Open Command Shortcuts screen directly
+        // Row 4: Open Command Shortcuts screen directly
         this.addRenderableWidget(
             Button.builder(Component.translatable("button.cleartags.open_shortcuts"), btn -> {
                 if (this.minecraft != null) {
@@ -158,14 +164,14 @@ public class ClearTagsConfigScreen extends Screen {
                 }
             }).bounds(leftX, y, fullW, buttonH).build()
         );
-        y += rowStep + 6;
+        y += rowStep;
 
-        // Row 4: MCF toggle & Show Friend Tracers toggle
+        // Row 5: MCF toggle & Show Friend Tracers toggle
         addToggle(leftX, y, colW, buttonH, "option.cleartags.mcf", cfg.mcfEnabled, v -> cfg.mcfEnabled = v);
         addToggle(rightX, y, colW, buttonH, "option.cleartags.friend_tracers", cfg.showFriendTracers, v -> cfg.showFriendTracers = v);
         y += rowStep;
 
-        // Row 5: Edit Friend List button
+        // Row 6: Edit Friend List button
         int friendCount = cfg.friends != null ? cfg.friends.size() : 0;
         this.addRenderableWidget(
             Button.builder(Component.translatable("button.cleartags.edit_friends", friendCount), btn -> {
@@ -212,7 +218,7 @@ public class ClearTagsConfigScreen extends Screen {
                 this.font,
                 Component.translatable("hint.cleartags.shortcuts_key"),
                 this.width / 2,
-                topY + 5 * 24 + 16,
+                topY + 6 * 24 + 6,
                 0xFFAAAAAA
             );
         }

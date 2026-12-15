@@ -3,9 +3,9 @@
 	"id": "cleartags",
 	"version": "${version}",
 	"name": "ClearTags",
-	"description": "Crisp 2D HUD nametags showing equipment, enchantments, gamemode, ping, and HP for Minecraft 26.3.",
+	"description": "Best Nametag Mod for minecraft 26.3, with many Utilities",
 	"authors": [
-		"bpoho"
+		"Shinto"
 	],
 	"license": "MIT",
 	"icon": "assets/cleartags/icon.png",
