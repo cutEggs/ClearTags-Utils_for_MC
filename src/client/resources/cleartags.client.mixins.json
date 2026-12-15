@@ -9,6 +9,7 @@
 		"ClientLevelAccessor",
 		"EntityMixin",
 		"FishingHookMixin",
+		"GameRendererAccessor",
 		"GuiGraphicsExtractorAccessor",
 		"ItemFeatureRendererMixin",
 		"KeyMappingMixin",

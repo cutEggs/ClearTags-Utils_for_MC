@@ -2,13 +2,17 @@ package com.cleartags.client.render;
 
 import com.cleartags.client.ClearTagsClient;
 import com.cleartags.client.config.ClearTagsConfig;
+import com.cleartags.client.mixin.GameRendererAccessor;
 import com.cleartags.client.util.FishReminderHelper;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.state.GameRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -61,9 +65,28 @@ public final class NametagHudRenderer {
         Camera camera = mc.gameRenderer.mainCamera();
         if (!camera.isInitialized()) return;
 
-        Vec3 camPos = camera.position();
         camera.getViewRotationMatrix(VIEW_ROT_MATRIX);
         camera.getViewRotationProjectionMatrix(VIEW_PROJ_MATRIX);
+
+        // Apply GameRenderer's exact bobHurt + bobView matrix so 3D->2D overlays stay pixel-locked while moving
+        final Vec3 camPos;
+        GameRendererAccessor gr = (GameRendererAccessor) mc.gameRenderer;
+        GameRenderState grs = gr.cleartags$getGameRenderState();
+        if (grs != null && grs.levelRenderState != null && grs.levelRenderState.cameraRenderState != null
+            && grs.levelRenderState.cameraRenderState.initialized) {
+            CameraRenderState crs = grs.levelRenderState.cameraRenderState;
+            camPos = crs.pos;
+            PoseStack bobStack = new PoseStack();
+            gr.cleartags$bobHurt(crs, bobStack);
+            if (grs.optionsRenderState != null && grs.optionsRenderState.bobView) {
+                gr.cleartags$bobView(crs, bobStack);
+            }
+            Matrix4f bobMat = bobStack.last().pose();
+            VIEW_ROT_MATRIX.set(bobMat).mul(crs.viewRotationMatrix);
+            VIEW_PROJ_MATRIX.set(crs.projectionMatrix).mul(VIEW_ROT_MATRIX);
+        } else {
+            camPos = camera.position();
+        }
 
         float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
 
