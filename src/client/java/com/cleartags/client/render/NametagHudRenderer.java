@@ -24,6 +24,8 @@ public final class NametagHudRenderer {
     private static final int BOX_BG_COLOR = 0xAA000000;
     private static final int BOX_BORDER_COLOR = 0xFFFFFFFF;
     private static final int TEXT_COLOR = 0xFFFFFFFF;
+    private static final int FRIEND_COLOR = 0xFF55CCFF;
+    private static final int TRACER_FRIEND_COLOR = 0xDD55CCFF;
 
     // Smooth tracer color gradient distances (in blocks): Red (near) -> Yellow (mid) -> Green (far)
     private static final double TRACER_NEAR_DIST = 6.0;
@@ -93,10 +95,13 @@ public final class NametagHudRenderer {
 
             for (AbstractClientPlayer player : players) {
                 if (player == mc.player) continue; // Never draw a tracer line to yourself
+                boolean isFriend = config.isFriend(player.getName().getString());
+                if (isFriend && !config.showFriendTracers) continue;
+
                 Vec3 bodyPos = player.getPosition(partialTick).add(0.0, player.getBbHeight() * 0.5, 0.0);
                 Vector2f target = projectTracerTarget(bodyPos, camPos, VIEW_ROT_MATRIX, VIEW_PROJ_MATRIX, guiW, guiH);
                 double dist = Math.sqrt(player.distanceToSqr(camPos));
-                int color = pickTracerGradientColor(dist);
+                int color = isFriend ? TRACER_FRIEND_COLOR : pickTracerGradientColor(dist);
                 drawLine(graphics, crosshairX, crosshairY, target.x, target.y, color);
             }
         }
@@ -115,7 +120,8 @@ public final class NametagHudRenderer {
             float scale = computeTagScale(config, dist, fovFactor) * guiNorm;
 
             PlayerTagData data = PlayerTagData.from(mc, player);
-            drawTag(graphics, font, config, data, screen.x, screen.y, scale);
+            boolean isFriend = config.isFriend(data.name());
+            drawTag(graphics, font, config, data, screen.x, screen.y, scale, isFriend);
         }
     }
 
@@ -271,7 +277,8 @@ public final class NametagHudRenderer {
         PlayerTagData data,
         float anchorX,
         float anchorY,
-        float scale
+        float scale,
+        boolean isFriend
     ) {
         StringBuilder prefixBuilder = new StringBuilder(data.name());
         if (config.showGameMode) {
@@ -298,17 +305,20 @@ public final class NametagHudRenderer {
         int boxX = -boxW / 2;
         int boxY = -boxH;
 
+        int borderColor = isFriend ? FRIEND_COLOR : BOX_BORDER_COLOR;
+        int textColor = isFriend ? FRIEND_COLOR : TEXT_COLOR;
+
         Matrix3x2fStack pose = graphics.pose();
         pose.pushMatrix();
         pose.translate(anchorX, anchorY);
         pose.scale(scale, scale);
 
-        // Bottom info box: black background + crisp white border
+        // Bottom info box: black background + white (or light-blue for friends) border & text
         graphics.fill(boxX, boxY, boxX + boxW, boxY + boxH, BOX_BG_COLOR);
-        graphics.outline(boxX, boxY, boxW, boxH, BOX_BORDER_COLOR);
+        graphics.outline(boxX, boxY, boxW, boxH, borderColor);
 
         int textY = boxY + padY + 1;
-        graphics.text(font, prefix, boxX + padX, textY, TEXT_COLOR, true);
+        graphics.text(font, prefix, boxX + padX, textY, textColor, true);
         if (config.showHealth) {
             graphics.text(font, hpText, boxX + padX + prefixW, textY, data.hpColorArgb(), true);
         }
