@@ -46,6 +46,10 @@
   "option.cleartags.no_axe_strip": "禁斧頭剝樹皮",
   "option.cleartags.no_axe_break_stems": "禁斧頭砍瓜藤",
   "option.cleartags.chat_reminder": "聊天提醒",
+  "option.cleartags.fish_reminder": "釣魚提醒",
+  "option.cleartags.fish_reminder.off": "關閉",
+  "option.cleartags.fish_reminder.sound": "提示音",
+  "option.cleartags.fish_reminder.text_and_sound": "文字＋提示音",
   "option.cleartags.item_esp": "掉落物顯示",
   "option.cleartags.item_esp.off": "關閉",
   "option.cleartags.item_esp.on": "開啟",
@@ -87,5 +91,6 @@
   "message.cleartags.friend_added": "已新增好友: %s",
   "message.cleartags.friend_removed": "已移除好友: %s",
   "message.cleartags.screenshot_copied": "截圖已自動複製到剪貼簿",
-  "message.cleartags.chat_copied": "已複製聊天訊息"
+  "message.cleartags.chat_copied": "已複製聊天訊息",
+  "message.cleartags.fish_bite": "！魚上鉤了！"
 }

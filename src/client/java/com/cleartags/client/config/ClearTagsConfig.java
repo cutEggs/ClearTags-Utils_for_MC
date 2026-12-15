@@ -57,6 +57,7 @@ public final class ClearTagsConfig {
     public boolean preventAxeStrip = false;
     public boolean preventAxeBreakStems = false;
     public boolean chatReminder = true;
+    public FishReminderMode fishReminderMode = FishReminderMode.OFF;
     public ItemEspMode itemEspMode = ItemEspMode.OFF;
     public ItemEspStyle itemEspStyle = ItemEspStyle.OUTLINE_ONLY;
     public boolean itemEspItemColor = true;
@@ -92,6 +93,22 @@ public final class ClearTagsConfig {
         private final String translationKey;
 
         CropProtectMode(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+    }
+
+    public enum FishReminderMode {
+        OFF("option.cleartags.fish_reminder.off"),
+        SOUND("option.cleartags.fish_reminder.sound"),
+        TEXT_AND_SOUND("option.cleartags.fish_reminder.text_and_sound");
+
+        private final String translationKey;
+
+        FishReminderMode(String translationKey) {
             this.translationKey = translationKey;
         }
 
@@ -301,6 +318,9 @@ public final class ClearTagsConfig {
         }
         if (cropProtectMode == null) {
             cropProtectMode = CropProtectMode.HOE_ONLY;
+        }
+        if (fishReminderMode == null) {
+            fishReminderMode = FishReminderMode.OFF;
         }
         if (itemEspMode == null) {
             itemEspMode = ItemEspMode.OFF;

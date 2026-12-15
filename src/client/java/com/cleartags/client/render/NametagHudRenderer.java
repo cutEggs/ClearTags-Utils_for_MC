@@ -2,6 +2,7 @@ package com.cleartags.client.render;
 
 import com.cleartags.client.ClearTagsClient;
 import com.cleartags.client.config.ClearTagsConfig;
+import com.cleartags.client.util.FishReminderHelper;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -66,8 +67,9 @@ public final class NametagHudRenderer {
 
         float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
 
-        // Draw dropped item ESP hitboxes & labels independently of player overlay toggles
+        // Draw dropped item ESP hitboxes & labels and fishing bite alert independently of player overlay toggles
         ItemEspRenderer.renderHudOverlay(graphics, mc, camera, VIEW_PROJ_MATRIX, partialTick);
+        FishReminderHelper.renderHudAlert(graphics, mc);
 
         if (!config.enabled && !config.showSkeleton && !config.showTracers) return;
 
