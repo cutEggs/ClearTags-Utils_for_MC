@@ -66,14 +66,14 @@ public final class NametagHudRenderer {
 
         float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
 
-        // Draw dropped item ESP hitboxes & labels independently of the player nametag master toggle
+        // Draw dropped item ESP hitboxes & labels independently of player overlay toggles
         ItemEspRenderer.renderHudOverlay(graphics, mc, camera, VIEW_PROJ_MATRIX, partialTick);
 
-        if (!config.enabled) return;
+        if (!config.enabled && !config.showSkeleton && !config.showTracers) return;
 
         List<AbstractClientPlayer> players = new ArrayList<>();
         for (AbstractClientPlayer player : mc.level.players()) {
-            if (!ClearTagsClient.shouldRenderFor(mc, player, partialTick)) continue;
+            if (!ClearTagsClient.isTrackedPlayer(mc, player, partialTick)) continue;
             players.add(player);
         }
         if (players.isEmpty()) return;
@@ -111,6 +111,8 @@ public final class NametagHudRenderer {
         }
 
         // 3. Draw nametags with GUI-scale-normalized perspective interpolation between nearTagScale and farTagScale
+        if (!config.enabled) return;
+
         double fovDeg = Math.max(10.0, Math.min(160.0, camera.getFov()));
         double fovFactor = BASE_TAN_HALF_FOV / Math.tan(Math.toRadians(fovDeg * 0.5));
         float guiNorm = 2.0f / Math.max(1, mc.getWindow().getGuiScale());
