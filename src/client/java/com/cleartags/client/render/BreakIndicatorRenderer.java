@@ -4,39 +4,136 @@ import com.cleartags.client.config.ClearTagsConfig;
 import com.cleartags.client.config.ClearTagsConfig.BreakIndicatorMode;
 import com.cleartags.client.mixin.ClientLevelAccessor;
 import com.cleartags.client.mixin.MultiPlayerGameModeAccessor;
+import com.mojang.blaze3d.vertex.PoseStack;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.server.level.BlockDestructionProgress;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public final class BreakIndicatorRenderer {
     private static final float OUTLINE_WIDTH = 3.0f;
-    private static final int OUTLINE_ALPHA = 0xF0;
+    private static final int OUTLINE_ALPHA = 0xFF;
 
     private BreakIndicatorRenderer() {}
 
+    /**
+     * Submits translucent 3D fill cuboids for active breaking blocks via Gizmos.
+     * Outlines are submitted separately via {@link #submitOutlines} using {@link RenderTypes#linesDepthBias()}
+     * so they never get half-clipped by grazing angles, water, or adjacent non-full blocks.
+     */
     public static void collectGizmos(Minecraft mc) {
-        if (mc == null || mc.level == null || mc.player == null) return;
+        List<ActiveBreak> breaks = collectActiveBreaks(mc);
+        if (breaks.isEmpty()) return;
+
+        for (ActiveBreak entry : breaks) {
+            BlockPos pos = entry.pos();
+            BlockState state = mc.level.getBlockState(pos);
+            if (state.isAir()) continue;
+
+            VoxelShape shape = state.getShape(mc.level, pos);
+            int rgb = computeProgressRgb(entry.progress());
+            int fillAlpha = (int) Math.round(0x3C + (0x78 - 0x3C) * entry.progress());
+            int fillColor = (fillAlpha << 24) | rgb;
+            GizmoStyle fillStyle = GizmoStyle.fill(fillColor);
+
+            if (shape.isEmpty()) {
+                Gizmos.cuboid(new AABB(pos).inflate(0.002), fillStyle);
+            } else {
+                for (AABB subBox : shape.toAabbs()) {
+                    Gizmos.cuboid(subBox.move(pos).inflate(0.002), fillStyle);
+                }
+            }
+        }
+    }
+
+    /**
+     * Submits crisp, depth-biased VoxelShape outlines in the solid pass (before water/translucent OIT),
+     * matching vanilla's high-contrast block outline pipeline so every edge stays complete from all angles.
+     */
+    public static void submitOutlines(
+        Minecraft mc,
+        PoseStack poseStack,
+        SubmitNodeCollector submitNodeCollector,
+        LevelRenderState levelRenderState
+    ) {
+        if (levelRenderState == null || levelRenderState.cameraRenderState == null) return;
+        List<ActiveBreak> breaks = collectActiveBreaks(mc);
+        if (breaks.isEmpty()) return;
+
+        Vec3 camPos = levelRenderState.cameraRenderState.pos;
+        for (ActiveBreak entry : breaks) {
+            BlockPos pos = entry.pos();
+            BlockState state = mc.level.getBlockState(pos);
+            if (state.isAir()) continue;
+
+            VoxelShape shape = state.getShape(mc.level, pos);
+            if (shape.isEmpty()) {
+                shape = Shapes.block();
+            }
+
+            int rgb = computeProgressRgb(entry.progress());
+            int strokeColor = (OUTLINE_ALPHA << 24) | rgb;
+
+            poseStack.pushPose();
+            poseStack.translate(pos.getX() - camPos.x, pos.getY() - camPos.y, pos.getZ() - camPos.z);
+            submitNodeCollector.submitShapeOutline(
+                poseStack,
+                shape,
+                RenderTypes.linesDepthBias(),
+                strokeColor,
+                OUTLINE_WIDTH,
+                false
+            );
+            poseStack.popPose();
+        }
+    }
+
+    /**
+     * Returns true if Break Indicator is actively rendering on the given block position,
+     * so vanilla's black selection outline can be hidden cleanly on that block.
+     */
+    public static boolean shouldHideVanillaOutline(Minecraft mc, @Nullable BlockPos targetPos) {
+        if (targetPos == null) return false;
+        List<ActiveBreak> breaks = collectActiveBreaks(mc);
+        for (ActiveBreak entry : breaks) {
+            if (targetPos.equals(entry.pos())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<ActiveBreak> collectActiveBreaks(Minecraft mc) {
+        if (mc == null || mc.level == null || mc.player == null) return List.of();
 
         BreakIndicatorMode mode = ClearTagsConfig.get().breakIndicatorMode;
-        if (mode == null || mode == BreakIndicatorMode.OFF) return;
+        if (mode == null || mode == BreakIndicatorMode.OFF) return List.of();
 
+        List<ActiveBreak> result = new ArrayList<>(4);
         BlockPos selfPos = null;
 
         // 1. Self breaking progress (smooth 0.0 -> 1.0 float)
         // Note: When a claim plugin restores a block while holding left-click, vanilla re-enters
         // continueDestroyBlock with sameDestroyTarget=true without setting isDestroying=true again.
         if (mode == BreakIndicatorMode.ONLY_SELF || mode == BreakIndicatorMode.ALL) {
-            SelfBreakState self = getActiveSelfBreak(mc);
+            ActiveBreak self = getActiveSelfBreak(mc);
             if (self != null) {
                 selfPos = self.pos();
-                renderBlockProgress(mc, self.pos(), self.progress());
+                result.add(self);
             }
         }
 
@@ -56,48 +153,16 @@ public final class BreakIndicatorRenderer {
                     if (stage < 0 || stage > 9) continue;
 
                     float progress = (stage + 1) / 10.0f;
-                    renderBlockProgress(mc, pos, progress);
-                }
-            }
-        }
-    }
-
-    /**
-     * Returns true if Break Indicator is actively rendering on the given block position,
-     * so vanilla's black selection outline can be hidden cleanly on that block.
-     */
-    public static boolean shouldHideVanillaOutline(Minecraft mc, @Nullable BlockPos targetPos) {
-        if (targetPos == null || mc == null || mc.level == null || mc.player == null) return false;
-
-        BreakIndicatorMode mode = ClearTagsConfig.get().breakIndicatorMode;
-        if (mode == null || mode == BreakIndicatorMode.OFF) return false;
-
-        if (mode == BreakIndicatorMode.ONLY_SELF || mode == BreakIndicatorMode.ALL) {
-            SelfBreakState self = getActiveSelfBreak(mc);
-            if (self != null && targetPos.equals(self.pos())) {
-                return true;
-            }
-        }
-
-        if (mode == BreakIndicatorMode.ONLY_OTHERS || mode == BreakIndicatorMode.ALL) {
-            Int2ObjectMap<BlockDestructionProgress> map = ((ClientLevelAccessor) mc.level).cleartags$getDestroyingBlocks();
-            if (map != null && !map.isEmpty()) {
-                int selfEntityId = mc.player.getId();
-                for (BlockDestructionProgress entry : map.values()) {
-                    if (entry == null || entry.getId() == selfEntityId) continue;
-                    int stage = entry.getProgress();
-                    if (stage >= 0 && stage <= 9 && targetPos.equals(entry.getPos())) {
-                        return true;
-                    }
+                    result.add(new ActiveBreak(pos, progress));
                 }
             }
         }
 
-        return false;
+        return result;
     }
 
     @Nullable
-    private static SelfBreakState getActiveSelfBreak(Minecraft mc) {
+    private static ActiveBreak getActiveSelfBreak(Minecraft mc) {
         if (mc.gameMode == null || mc.level == null) return null;
         MultiPlayerGameModeAccessor gm = (MultiPlayerGameModeAccessor) mc.gameMode;
         BlockPos pos = gm.cleartags$getDestroyBlockPos();
@@ -109,26 +174,10 @@ public final class BreakIndicatorRenderer {
         if (!active || progress <= 0.0f) return null;
 
         if (mc.level.getBlockState(pos).isAir()) return null;
-        return new SelfBreakState(pos, progress);
+        return new ActiveBreak(pos, progress);
     }
 
-    private record SelfBreakState(BlockPos pos, float progress) {}
-
-    private static void renderBlockProgress(Minecraft mc, BlockPos pos, float progress) {
-        BlockState state = mc.level.getBlockState(pos);
-        if (state.isAir()) return;
-
-        VoxelShape shape = state.getShape(mc.level, pos);
-        AABB box = (shape.isEmpty() ? new AABB(pos) : shape.bounds().move(pos)).inflate(0.003);
-
-        int rgb = computeProgressRgb(progress);
-        int fillAlpha = (int) Math.round(0x3C + (0x78 - 0x3C) * progress);
-
-        int strokeColor = (OUTLINE_ALPHA << 24) | rgb;
-        int fillColor = (fillAlpha << 24) | rgb;
-
-        Gizmos.cuboid(box, GizmoStyle.strokeAndFill(strokeColor, OUTLINE_WIDTH, fillColor));
-    }
+    private record ActiveBreak(BlockPos pos, float progress) {}
 
     /**
      * Smooth gradient: Red (0%) -> Yellow (50%) -> Green (100%).

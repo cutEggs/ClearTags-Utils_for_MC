@@ -44,8 +44,11 @@ public abstract class LevelRendererMixin {
         LevelRenderState levelRenderState,
         CallbackInfo ci
     ) {
+        Minecraft mc = Minecraft.getInstance();
+        BreakIndicatorRenderer.submitOutlines(mc, poseStack, submitNodeCollector, levelRenderState);
+
         BlockOutlineRenderState outline = levelRenderState.blockOutlineRenderState;
-        if (outline != null && BreakIndicatorRenderer.shouldHideVanillaOutline(Minecraft.getInstance(), outline.pos())) {
+        if (outline != null && BreakIndicatorRenderer.shouldHideVanillaOutline(mc, outline.pos())) {
             ci.cancel();
         }
     }
