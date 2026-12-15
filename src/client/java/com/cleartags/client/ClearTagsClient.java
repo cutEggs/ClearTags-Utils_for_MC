@@ -33,7 +33,6 @@ import java.util.Set;
 public class ClearTagsClient implements ClientModInitializer {
     public static final String MOD_ID = "cleartags";
 
-    private static KeyMapping toggleKey;
     private static KeyMapping configKey;
     private static KeyMapping shortcutKey;
     private static KeyMapping radialKey;
@@ -48,13 +47,6 @@ public class ClearTagsClient implements ClientModInitializer {
         KeyMapping.Category category = KeyMapping.Category.register(
             Identifier.fromNamespaceAndPath(MOD_ID, "main")
         );
-
-        toggleKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-            "key.cleartags.toggle",
-            InputConstants.Type.KEYBOARD,
-            InputConstants.KEY_N,
-            category
-        ));
 
         configKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key.cleartags.config",
@@ -79,17 +71,6 @@ public class ClearTagsClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             tickStopMoveLatch();
-
-            while (toggleKey.consumeClick()) {
-                ClearTagsConfig cfg = ClearTagsConfig.get();
-                cfg.enabled = !cfg.enabled;
-                ClearTagsConfig.save();
-                if (client.player != null) {
-                    client.player.sendOverlayMessage(
-                        Component.translatable(cfg.enabled ? "message.cleartags.enabled" : "message.cleartags.disabled")
-                    );
-                }
-            }
 
             while (configKey.consumeClick()) {
                 if (client.player != null && client.gui.screen() == null) {
@@ -122,14 +103,18 @@ public class ClearTagsClient implements ClientModInitializer {
     }
 
     public static boolean shouldRenderFor(Minecraft mc, AbstractClientPlayer player, float partialTick) {
+        return ClearTagsConfig.get().enabled && isTrackedPlayer(mc, player, partialTick);
+    }
+
+    public static boolean isTrackedPlayer(Minecraft mc, AbstractClientPlayer player, float partialTick) {
         ClearTagsConfig cfg = ClearTagsConfig.get();
-        if (!cfg.enabled || player.isRemoved()) return false;
+        if (player.isRemoved()) return false;
 
         if (player == mc.player) {
             if (!cfg.showSelf) return false;
             var camera = mc.gameRenderer.mainCamera();
             if (!camera.isInitialized()) return false;
-            // Show own tag in F5 third-person or Freecam (detached camera or camera moved away from own eyes)
+            // Show own overlay in F5 third-person or Freecam (detached camera or camera moved away from own eyes)
             return camera.isDetached()
                 || camera.position().distanceToSqr(player.getEyePosition(partialTick)) > 0.25;
         }

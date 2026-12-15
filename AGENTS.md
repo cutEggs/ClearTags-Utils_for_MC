@@ -13,7 +13,7 @@ This document provides persistent context for AI agents working in this reposito
     $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
     .\gradlew.bat --no-daemon build
     ```
-- **Output Artifact**: `build/libs/cleartags-1.0.0.jar` (pure client-side mod, `"environment": "client"` in `fabric.mod.json`)
+- **Output Artifact**: `build/libs/cleartags-1.0.1.jar` (pure client-side mod, `"environment": "client"` in `fabric.mod.json`)
 - **Source Layout**: Split environment source sets (`src/client/java`, `src/client/resources`, `src/main/resources`). All mod Java code lives under `src/client/java/com/cleartags/client/`.
 
 ## 2. Critical Minecraft 26.3 API Notes (Avoid Stale 1.20/1.21 APIs!)
@@ -40,7 +40,7 @@ Minecraft 26.x introduced major breaking changes compared to 1.21.4 and earlier:
   - Register via `net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(...)` with `KeyMapping.Category.register(Identifier)`.
 
 ## 3. Codebase Architecture
-- `ClearTagsClient.java` — Client entrypoint, registers keybinds (`N` toggle, `K` settings, `G` shortcut grid, `X` radial wheel), `ClientTickEvents.END_CLIENT_TICK`, `HudElementRegistry`, and `shouldRenderFor(...)` (handles `enabled`, `showSelf` in Freecam/F5, and `antiBot`).
+- `ClearTagsClient.java` — Client entrypoint, registers keybinds (`K` settings, `G` shortcut grid, `X` radial wheel), `ClientTickEvents.END_CLIENT_TICK`, `HudElementRegistry`, and `shouldRenderFor(...)` (handles `enabled`, `showSelf` in Freecam/F5, and `antiBot`).
 - `config/ClearTagsConfig.java` — Gson-persisted config at `.minecraft/config/cleartags.json` (versioned via `configVersion = 0` field default so old JSONs migrate cleanly). Stores all toggles, `nearTagScale`/`farTagScale`, `autoSprint`, and 12 `CommandShortcut` slots.
 - `render/NametagHudRenderer.java` — Main 2D HUD renderer:
   1. `PlayerSkeletonRenderer` (lowest layer, animated bones + head look ray + homogeneous near-plane clipping + 2D Liang-Barsky clip)
