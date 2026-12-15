@@ -1,29 +1,42 @@
 package com.cleartags.client.render;
 
+import com.cleartags.client.mixin.GuiGraphicsExtractorAccessor;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix3x2fStack;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 
 public final class PlayerSkeletonRenderer {
-    private static final int BONE_COLOR = 0xEEFFFFFF;
-    private static final int LOOK_COLOR = 0xEE55FFFF;
+    private static final int BONE_COLOR = 0xFFFFFFFF;
+    private static final int FRIEND_BONE_COLOR = 0xFF55CCFF;
+    private static final int LOOK_COLOR = 0xFF55FFFF;
     private static final float NEAR_CLIP_W = 0.05f;
 
     private PlayerSkeletonRenderer() {}
 
     public static void renderSkeleton(
         GuiGraphicsExtractor graphics,
+        Minecraft mc,
         AbstractClientPlayer player,
         float partialTick,
         Vec3 camPos,
         Matrix4f viewProj,
         int guiW,
-        int guiH
+        int guiH,
+        boolean isFriend
     ) {
+        GuiRenderState guiRenderState = ((GuiGraphicsExtractorAccessor) graphics).cleartags$getGuiRenderState();
+        if (guiRenderState == null) return;
+
+        float pxPerGuiX = (float) mc.getWindow().getWidth() / Math.max(1, guiW);
+        float pxPerGuiY = (float) mc.getWindow().getHeight() / Math.max(1, guiH);
+        float halfWidthPx = ItemEspRenderer.getConfiguredHalfLineWidthPx();
+        int boneColor = isFriend ? FRIEND_BONE_COLOR : BONE_COLOR;
+
         Vec3 base = player.getPosition(partialTick);
 
         float bodyYawDeg = Mth.rotLerp(partialTick, player.yBodyRotO, player.yBodyRot);
@@ -130,16 +143,16 @@ public final class PlayerSkeletonRenderer {
         Vec3 headCenter = neck.lerp(headTop, 0.6);
         Vec3 lookTip = headCenter.add(lookX * 0.30, lookY * 0.30, lookZ * 0.30);
 
-        // Draw bones
-        drawBone(graphics, pelvis, neck, camPos, viewProj, guiW, guiH, BONE_COLOR);           // Spine
-        drawBone(graphics, neck, headTop, camPos, viewProj, guiW, guiH, BONE_COLOR);          // Head/Neck
-        drawBone(graphics, headCenter, lookTip, camPos, viewProj, guiW, guiH, LOOK_COLOR);    // Look direction
-        drawBone(graphics, leftShoulder, rightShoulder, camPos, viewProj, guiW, guiH, BONE_COLOR); // Shoulders
-        drawBone(graphics, leftShoulder, leftHand, camPos, viewProj, guiW, guiH, BONE_COLOR);      // Left arm
-        drawBone(graphics, rightShoulder, rightHand, camPos, viewProj, guiW, guiH, BONE_COLOR);    // Right arm
-        drawBone(graphics, leftHip, rightHip, camPos, viewProj, guiW, guiH, BONE_COLOR);           // Hips
-        drawBone(graphics, leftHip, leftFoot, camPos, viewProj, guiW, guiH, BONE_COLOR);           // Left leg
-        drawBone(graphics, rightHip, rightFoot, camPos, viewProj, guiW, guiH, BONE_COLOR);         // Right leg
+        // Draw bones with exact physical-pixel subpixel quads (eliminates integer GUI-px stepping jitter)
+        drawBone(guiRenderState, pelvis, neck, camPos, viewProj, guiW, guiH, pxPerGuiX, pxPerGuiY, halfWidthPx, boneColor);
+        drawBone(guiRenderState, neck, headTop, camPos, viewProj, guiW, guiH, pxPerGuiX, pxPerGuiY, halfWidthPx, boneColor);
+        drawBone(guiRenderState, headCenter, lookTip, camPos, viewProj, guiW, guiH, pxPerGuiX, pxPerGuiY, halfWidthPx, LOOK_COLOR);
+        drawBone(guiRenderState, leftShoulder, rightShoulder, camPos, viewProj, guiW, guiH, pxPerGuiX, pxPerGuiY, halfWidthPx, boneColor);
+        drawBone(guiRenderState, leftShoulder, leftHand, camPos, viewProj, guiW, guiH, pxPerGuiX, pxPerGuiY, halfWidthPx, boneColor);
+        drawBone(guiRenderState, rightShoulder, rightHand, camPos, viewProj, guiW, guiH, pxPerGuiX, pxPerGuiY, halfWidthPx, boneColor);
+        drawBone(guiRenderState, leftHip, rightHip, camPos, viewProj, guiW, guiH, pxPerGuiX, pxPerGuiY, halfWidthPx, boneColor);
+        drawBone(guiRenderState, leftHip, leftFoot, camPos, viewProj, guiW, guiH, pxPerGuiX, pxPerGuiY, halfWidthPx, boneColor);
+        drawBone(guiRenderState, rightHip, rightFoot, camPos, viewProj, guiW, guiH, pxPerGuiX, pxPerGuiY, halfWidthPx, boneColor);
     }
 
     private static Vec3 extendLimb(Vec3 origin, double fwdX, double fwdZ, float pitchRad, double length) {
@@ -149,13 +162,16 @@ public final class PlayerSkeletonRenderer {
     }
 
     private static void drawBone(
-        GuiGraphicsExtractor graphics,
+        GuiRenderState guiRenderState,
         Vec3 worldA,
         Vec3 worldB,
         Vec3 camPos,
         Matrix4f viewProj,
         int guiW,
         int guiH,
+        float pxPerGuiX,
+        float pxPerGuiY,
+        float halfWidthPx,
         int color
     ) {
         Vector4f clipA = new Vector4f(
@@ -189,11 +205,15 @@ public final class PlayerSkeletonRenderer {
         float x2 = ((clipB.x / clipB.w) * 0.5f + 0.5f) * guiW;
         float y2 = (1.0f - ((clipB.y / clipB.w) * 0.5f + 0.5f)) * guiH;
 
-        // 2D Liang-Barsky screen clip so off-screen bones don't generate giant rotated quads
+        // 2D Liang-Barsky screen clip so off-screen bones stay bounded
         float[] clipped = clipSegment2D(x1, y1, x2, y2, guiW, guiH);
         if (clipped == null) return;
 
-        drawLine(graphics, clipped[0], clipped[1], clipped[2], clipped[3], color);
+        ItemEspRenderer.drawExactPixelLine(
+            guiRenderState,
+            clipped[0], clipped[1], clipped[2], clipped[3],
+            pxPerGuiX, pxPerGuiY, halfWidthPx, color
+        );
     }
 
     private static float[] clipSegment2D(float x0, float y0, float x1, float y1, int width, int height) {
@@ -226,20 +246,5 @@ public final class PlayerSkeletonRenderer {
             x0 + t1 * dx,
             y0 + t1 * dy
         };
-    }
-
-    private static void drawLine(GuiGraphicsExtractor graphics, float x1, float y1, float x2, float y2, int color) {
-        float dx = x2 - x1;
-        float dy = y2 - y1;
-        float length = (float) Math.hypot(dx, dy);
-        if (length < 0.75f) return;
-
-        float angle = (float) Math.atan2(dy, dx);
-        Matrix3x2fStack pose = graphics.pose();
-        pose.pushMatrix();
-        pose.translate(x1, y1);
-        pose.rotate(angle);
-        graphics.fill(0, 0, Math.max(1, Math.round(length)), 1, color);
-        pose.popMatrix();
     }
 }

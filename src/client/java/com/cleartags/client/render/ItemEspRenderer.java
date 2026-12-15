@@ -82,11 +82,34 @@ public final class ItemEspRenderer {
     }
 
     public static Identifier getActiveOutlinePostChainId() {
+        return getOutlinePostChainId(isOutlineFilledActive());
+    }
+
+    public static Identifier getOutlinePostChainId(boolean filled) {
         ClearTagsConfig cfg = ClearTagsConfig.get();
         int idx = Math.max(0, Math.min(3, cfg.itemEspOutlineWidth - 1));
-        return cfg.itemEspStyle == ItemEspStyle.OUTLINE_FILLED
-            ? OUTLINE_FILLED_CHAINS[idx]
-            : OUTLINE_ONLY_CHAINS[idx];
+        return filled ? OUTLINE_FILLED_CHAINS[idx] : OUTLINE_ONLY_CHAINS[idx];
+    }
+
+    public static float getConfiguredHalfLineWidthPx() {
+        ClearTagsConfig cfg = ClearTagsConfig.get();
+        int widthPx = Math.max(
+            ClearTagsConfig.MIN_OUTLINE_WIDTH,
+            Math.min(ClearTagsConfig.MAX_OUTLINE_WIDTH, cfg.itemEspOutlineWidth)
+        );
+        return widthPx * 0.5f + 0.01f;
+    }
+
+    /**
+     * Encodes a per-entity fill flag into the 3 RGB least-significant bits (invisible 1/255 delta).
+     * Signature (r&1=0, g&1=1, b&1=0) = OUTLINE_FILLED; (0, 0, 0) = OUTLINE_ONLY.
+     * None of Minecraft's 16 vanilla team colors match (0, 1, 0), so vanilla glowing entities stay unfilled.
+     */
+    public static int encodeOutlineFillFlag(int rgb, boolean filled) {
+        int r = (rgb >>> 16) & 0xFE;
+        int g = filled ? (((rgb >>> 8) & 0xFF) | 0x01) : ((rgb >>> 8) & 0xFE);
+        int b = rgb & 0xFE;
+        return (r << 16) | (g << 8) | b;
     }
 
     public static void collectGizmos(Minecraft mc) {
@@ -203,7 +226,7 @@ public final class ItemEspRenderer {
         }
     }
 
-    private static void drawProjectedBox(
+    public static void drawProjectedBox(
         GuiRenderState guiRenderState,
         AABB box,
         Vec3 camPos,
@@ -345,7 +368,7 @@ public final class ItemEspRenderer {
         };
     }
 
-    private static void drawExactPixelLine(
+    public static void drawExactPixelLine(
         GuiRenderState guiRenderState,
         float x1, float y1,
         float x2, float y2,

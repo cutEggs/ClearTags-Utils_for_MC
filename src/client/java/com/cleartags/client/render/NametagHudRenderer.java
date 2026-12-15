@@ -71,7 +71,8 @@ public final class NametagHudRenderer {
         ItemEspRenderer.renderHudOverlay(graphics, mc, camera, VIEW_PROJ_MATRIX, partialTick);
         FishReminderHelper.renderHudAlert(graphics, mc, camera, VIEW_PROJ_MATRIX, partialTick);
 
-        if (!config.enabled && !config.showSkeleton && !config.showTracers) return;
+        boolean drawPlayerEspHud = PlayerEspRenderer.isHudModeActive();
+        if (!config.enabled && !drawPlayerEspHud && !config.showTracers) return;
 
         List<AbstractClientPlayer> players = new ArrayList<>();
         for (AbstractClientPlayer player : mc.level.players()) {
@@ -87,11 +88,9 @@ public final class NametagHudRenderer {
         int guiH = graphics.guiHeight();
         Font font = mc.font;
 
-        // 1. Draw player skeletons first (lowest overlay layer)
-        if (config.showSkeleton) {
-            for (AbstractClientPlayer player : players) {
-                PlayerSkeletonRenderer.renderSkeleton(graphics, player, partialTick, camPos, VIEW_PROJ_MATRIX, guiW, guiH);
-            }
+        // 1. Draw Player ESP HUD overlay (Skeleton / Hitbox / Hitbox Filled) first (lowest overlay layer)
+        if (drawPlayerEspHud) {
+            PlayerEspRenderer.renderHudPlayers(graphics, mc, players, partialTick, camPos, VIEW_PROJ_MATRIX, guiW, guiH);
         }
 
         // 2. Draw tracers (above skeletons, behind nametags) for other players only

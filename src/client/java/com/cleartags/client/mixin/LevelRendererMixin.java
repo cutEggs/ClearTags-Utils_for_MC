@@ -2,6 +2,7 @@ package com.cleartags.client.mixin;
 
 import com.cleartags.client.render.BreakIndicatorRenderer;
 import com.cleartags.client.render.ItemEspRenderer;
+import com.cleartags.client.render.PlayerEspRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -31,8 +32,9 @@ public abstract class LevelRendererMixin {
         index = 0
     )
     private Identifier cleartags$selectCustomOutlinePostChain(Identifier original) {
-        if (ItemEspRenderer.isOutlineStyleActive()) {
-            return ItemEspRenderer.getActiveOutlinePostChainId();
+        if (ItemEspRenderer.isOutlineStyleActive() || PlayerEspRenderer.isOutlineStyleActive()) {
+            boolean filled = ItemEspRenderer.isOutlineFilledActive() || PlayerEspRenderer.isOutlineFilledActive();
+            return ItemEspRenderer.getOutlinePostChainId(filled);
         }
         return original;
     }
