@@ -44,6 +44,9 @@ public final class ClearTagsConfig {
 
     // Utility & Friends (Page 2)
     public boolean autoSprint = true;
+    public boolean autoCopyScreenshot = true;
+    public boolean altClickCopyChat = true;
+    public boolean infiniteChat = true;
     public int stopMoveGraceTicks = 0; // 0 (off) to 4 ticks (0.20s)
     public boolean mcfEnabled = true;
     public boolean showFriendTracers = false;

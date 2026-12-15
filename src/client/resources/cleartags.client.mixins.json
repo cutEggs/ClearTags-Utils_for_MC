@@ -4,8 +4,11 @@
 	"compatibilityLevel": "JAVA_25",
 	"client": [
 		"AvatarRendererMixin",
+		"ChatComponentMixin",
+		"ChatScreenMixin",
 		"KeyMappingMixin",
-		"MouseHandlerMixin"
+		"MouseHandlerMixin",
+		"ScreenshotMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
