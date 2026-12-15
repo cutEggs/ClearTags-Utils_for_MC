@@ -3,6 +3,8 @@ package com.cleartags.client.gui;
 import com.cleartags.client.config.ClearTagsConfig;
 import com.cleartags.client.config.ClearTagsConfig.BreakIndicatorMode;
 import com.cleartags.client.config.ClearTagsConfig.CropProtectMode;
+import com.cleartags.client.config.ClearTagsConfig.ItemEspMode;
+import com.cleartags.client.config.ClearTagsConfig.ItemEspStyle;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
@@ -235,6 +237,52 @@ public class ClearTagsConfigScreen extends Screen {
         // Row 3: Anti Shovel Path & Anti Axe Strip
         addToggle(leftX, y, colW, buttonH, "option.cleartags.no_shovel_path", cfg.preventShovelPath, v -> cfg.preventShovelPath = v);
         addToggle(rightX, y, colW, buttonH, "option.cleartags.no_axe_strip", cfg.preventAxeStrip, v -> cfg.preventAxeStrip = v);
+        y += rowStep;
+
+        // Row 4: Anti Axe Break Melon/Pumpkin Stems & Chat Reminder
+        addToggle(leftX, y, colW, buttonH, "option.cleartags.no_axe_break_stems", cfg.preventAxeBreakStems, v -> cfg.preventAxeBreakStems = v);
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.chat_reminder", cfg.chatReminder, v -> cfg.chatReminder = v);
+        y += rowStep;
+
+        // Row 5: Dropped Item ESP mode (OFF / ON / ON + NAME)
+        this.addRenderableWidget(
+            new CycleButton.Builder<ItemEspMode>(
+                mode -> Component.translatable(mode.translationKey()),
+                () -> cfg.itemEspMode
+            )
+                .withValues(ItemEspMode.values())
+                .create(
+                    leftX, y, fullW, buttonH,
+                    Component.translatable("option.cleartags.item_esp"),
+                    (button, value) -> {
+                        cfg.itemEspMode = value;
+                        ClearTagsConfig.save();
+                    }
+                )
+        );
+        y += rowStep;
+
+        // Row 6: Item ESP Style (Outline / Hitbox) & Item Color toggle
+        this.addRenderableWidget(
+            new CycleButton.Builder<ItemEspStyle>(
+                style -> Component.translatable(style.translationKey()),
+                () -> cfg.itemEspStyle
+            )
+                .withValues(ItemEspStyle.values())
+                .create(
+                    leftX, y, colW, buttonH,
+                    Component.translatable("option.cleartags.item_esp_style"),
+                    (button, value) -> {
+                        cfg.itemEspStyle = value;
+                        ClearTagsConfig.save();
+                    }
+                )
+        );
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.item_esp_color", cfg.itemEspItemColor, v -> cfg.itemEspItemColor = v);
+        y += rowStep;
+
+        // Row 7: Outline Width slider (1px - 4px)
+        this.addRenderableWidget(new OutlineWidthSlider(leftX, y, fullW, buttonH, cfg));
     }
 
     private void switchPage(int newPage) {
@@ -285,7 +333,7 @@ public class ClearTagsConfigScreen extends Screen {
                 this.font,
                 Component.translatable("hint.cleartags.crop_protect"),
                 this.width / 2,
-                topY + 3 * 24 + 8,
+                topY + 7 * 24 + 32,
                 0xFFAAAAAA
             );
         }
@@ -380,6 +428,37 @@ public class ClearTagsConfigScreen extends Screen {
         @Override
         protected void applyValue() {
             this.config.stopMoveGraceTicks = normalizedToTicks();
+            ClearTagsConfig.save();
+        }
+    }
+
+    private static final class OutlineWidthSlider extends AbstractSliderButton {
+        private final ClearTagsConfig config;
+
+        OutlineWidthSlider(int x, int y, int width, int height, ClearTagsConfig config) {
+            super(x, y, width, height, Component.empty(), widthToNormalized(config.itemEspOutlineWidth));
+            this.config = config;
+            updateMessage();
+        }
+
+        private static double widthToNormalized(int px) {
+            int range = ClearTagsConfig.MAX_OUTLINE_WIDTH - ClearTagsConfig.MIN_OUTLINE_WIDTH;
+            return (double) (px - ClearTagsConfig.MIN_OUTLINE_WIDTH) / range;
+        }
+
+        private int normalizedToWidth() {
+            int range = ClearTagsConfig.MAX_OUTLINE_WIDTH - ClearTagsConfig.MIN_OUTLINE_WIDTH;
+            return ClearTagsConfig.MIN_OUTLINE_WIDTH + (int) Math.round(this.value * range);
+        }
+
+        @Override
+        protected void updateMessage() {
+            this.setMessage(Component.translatable("option.cleartags.item_esp_outline_width", normalizedToWidth() + "px"));
+        }
+
+        @Override
+        protected void applyValue() {
+            this.config.itemEspOutlineWidth = normalizedToWidth();
             ClearTagsConfig.save();
         }
     }
