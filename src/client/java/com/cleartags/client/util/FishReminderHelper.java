@@ -2,6 +2,7 @@ package com.cleartags.client.util;
 
 import com.cleartags.client.config.ClearTagsConfig;
 import com.cleartags.client.config.ClearTagsConfig.FishReminderMode;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -9,7 +10,10 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.projectile.FishingHook;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3x2fStack;
+import org.joml.Matrix4f;
+import org.joml.Vector4f;
 
 /**
  * Pure client-side fishing bite reminder (no automated input or packets).
@@ -19,6 +23,7 @@ import org.joml.Matrix3x2fStack;
 public final class FishReminderHelper {
     private static final long ALERT_DURATION_MS = 1800L;
     private static final long ALERT_FADE_MS = 400L;
+    private static final float NEAR_CLIP_W = 0.05f;
 
     private static long alertEndMs = 0L;
 
@@ -44,7 +49,13 @@ public final class FishReminderHelper {
         }
     }
 
-    public static void renderHudAlert(GuiGraphicsExtractor graphics, Minecraft mc) {
+    public static void renderHudAlert(
+        GuiGraphicsExtractor graphics,
+        Minecraft mc,
+        Camera camera,
+        Matrix4f viewProj,
+        float partialTick
+    ) {
         ClearTagsConfig cfg = ClearTagsConfig.get();
         if (cfg.fishReminderMode != FishReminderMode.TEXT_AND_SOUND) {
             alertEndMs = 0L;
@@ -53,7 +64,7 @@ public final class FishReminderHelper {
         if (alertEndMs <= 0L) return;
 
         // Clear immediately once the player has reeled in
-        if (mc.player == null || mc.player.fishing == null) {
+        if (mc.player == null || mc.player.fishing == null || mc.player.fishing.isRemoved()) {
             alertEndMs = 0L;
             return;
         }
@@ -73,22 +84,56 @@ public final class FishReminderHelper {
         Component label = Component.translatable("message.cleartags.fish_bite");
         Font font = mc.font;
         int textW = font.width(label);
-        int padX = 7;
-        int padY = 4;
+        int padX = 6;
+        int padY = 3;
         int boxW = textW + padX * 2;
         int boxH = font.lineHeight + padY * 2;
 
-        float scale = 1.25f;
-        int centerX = graphics.guiWidth() / 2;
-        int centerY = graphics.guiHeight() / 2 - 34;
+        float scale = 1.1f;
+        int guiW = graphics.guiWidth();
+        int guiH = graphics.guiHeight();
+
+        // Project right above the player's fishing bobber; fall back above crosshair if looking away
+        FishingHook bobber = mc.player.fishing;
+        Vec3 camPos = camera.position();
+        Vec3 worldPos = bobber.getPosition(partialTick).add(0.0, bobber.getBbHeight() + 0.45, 0.0);
+        Vector4f clip = new Vector4f(
+            (float) (worldPos.x - camPos.x),
+            (float) (worldPos.y - camPos.y),
+            (float) (worldPos.z - camPos.z),
+            1.0f
+        ).mul(viewProj);
+
+        float anchorX;
+        float anchorY;
+        boolean projectedOnScreen = false;
+        if (clip.w > NEAR_CLIP_W) {
+            float ndcX = clip.x / clip.w;
+            float ndcY = clip.y / clip.w;
+            if (ndcX >= -1.05f && ndcX <= 1.05f && ndcY >= -1.05f && ndcY <= 1.05f) {
+                float sx = (ndcX * 0.5f + 0.5f) * guiW;
+                float sy = (1.0f - (ndcY * 0.5f + 0.5f)) * guiH;
+                float halfW = (boxW * scale) * 0.5f;
+                float fullH = boxH * scale;
+                anchorX = Math.max(halfW + 4.0f, Math.min(guiW - halfW - 4.0f, sx));
+                anchorY = Math.max(fullH + 4.0f, Math.min(guiH - 4.0f, sy));
+                projectedOnScreen = true;
+            } else {
+                anchorX = guiW * 0.5f;
+                anchorY = guiH * 0.5f - 28.0f;
+            }
+        } else {
+            anchorX = guiW * 0.5f;
+            anchorY = guiH * 0.5f - 28.0f;
+        }
 
         Matrix3x2fStack pose = graphics.pose();
         pose.pushMatrix();
-        pose.translate(centerX, centerY);
+        pose.translate(anchorX, anchorY);
         pose.scale(scale, scale);
 
         int bx = -boxW / 2;
-        int by = -boxH / 2;
+        int by = projectedOnScreen ? -boxH : -boxH / 2;
         graphics.fill(bx, by, bx + boxW, by + boxH, (bgAlpha << 24));
         graphics.outline(bx, by, boxW, boxH, (borderAlpha << 24) | 0x55FFFF);
         graphics.text(font, label, bx + padX, by + padY + 1, (textAlpha << 24) | 0x55FFFF, true);
