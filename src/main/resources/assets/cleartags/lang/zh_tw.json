@@ -38,6 +38,7 @@
   "option.cleartags.alt_copy_chat": "Alt+點擊複製",
   "option.cleartags.infinite_chat": "無限聊天紀錄",
   "option.cleartags.break_indicator": "挖掘進度顯示",
+  "option.cleartags.break_through_walls": "挖掘穿牆顯示",
   "option.cleartags.break_mode.off": "關閉",
   "option.cleartags.break_mode.only_others": "僅他人",
   "option.cleartags.break_mode.only_self": "僅自己",

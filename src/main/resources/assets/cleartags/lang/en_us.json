@@ -38,6 +38,7 @@
   "option.cleartags.alt_copy_chat": "Alt+Click Chat",
   "option.cleartags.infinite_chat": "Infinite Chat",
   "option.cleartags.break_indicator": "Break Indicator",
+  "option.cleartags.break_through_walls": "BreakESP Thru Walls",
   "option.cleartags.break_mode.off": "OFF",
   "option.cleartags.break_mode.only_others": "Only Others",
   "option.cleartags.break_mode.only_self": "Only Self",

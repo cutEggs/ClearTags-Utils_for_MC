@@ -51,6 +51,7 @@ public final class ClearTagsConfig {
     public boolean altClickCopyChat = true;
     public boolean infiniteChat = true;
     public BreakIndicatorMode breakIndicatorMode = BreakIndicatorMode.ALL;
+    public boolean breakIndicatorThroughWalls = false;
     public CropProtectMode cropProtectMode = CropProtectMode.HOE_ONLY;
     public boolean preventHoeBreakFarmland = false;
     public boolean preventHoeTill = false;
