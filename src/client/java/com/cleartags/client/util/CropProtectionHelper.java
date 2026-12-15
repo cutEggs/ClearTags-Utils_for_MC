@@ -35,14 +35,21 @@ public final class CropProtectionHelper {
 
         ClearTagsConfig cfg = ClearTagsConfig.get();
         BlockState state = mc.level.getBlockState(pos);
-        boolean holdingHoe = mc.player.getMainHandItem().is(ItemTags.HOES);
+        ItemStack mainHand = mc.player.getMainHandItem();
+        boolean holdingHoe = mainHand.is(ItemTags.HOES);
+        boolean holdingAxe = mainHand.is(ItemTags.AXES);
 
         // 1. Prevent hoe from breaking farmland
         if (cfg.preventHoeBreakFarmland && holdingHoe && state.is(Blocks.FARMLAND)) {
             return true;
         }
 
-        // 2. Prevent breaking immature crops
+        // 2. Prevent axe from breaking melon & pumpkin stems
+        if (cfg.preventAxeBreakStems && holdingAxe && isMelonOrPumpkinStem(state)) {
+            return true;
+        }
+
+        // 3. Prevent breaking immature crops
         CropProtectMode mode = cfg.cropProtectMode;
         if (mode != null && mode != CropProtectMode.OFF) {
             if (mode == CropProtectMode.ALL || holdingHoe) {
@@ -124,6 +131,13 @@ public final class CropProtectionHelper {
             || state.is(Blocks.COARSE_DIRT)
             || state.is(Blocks.MYCELIUM)
             || state.is(Blocks.ROOTED_DIRT);
+    }
+
+    private static boolean isMelonOrPumpkinStem(BlockState state) {
+        return state.is(Blocks.MELON_STEM)
+            || state.is(Blocks.ATTACHED_MELON_STEM)
+            || state.is(Blocks.PUMPKIN_STEM)
+            || state.is(Blocks.ATTACHED_PUMPKIN_STEM);
     }
 
     private static boolean isStrippableLog(BlockState state) {

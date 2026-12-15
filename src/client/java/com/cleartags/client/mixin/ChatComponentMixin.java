@@ -2,15 +2,19 @@ package com.cleartags.client.mixin;
 
 import com.cleartags.client.config.ClearTagsConfig;
 import com.cleartags.client.util.ChatCopyAccessor;
+import com.cleartags.client.util.ChatReminderHelper;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 import java.util.List;
 
@@ -36,6 +40,11 @@ public abstract class ChatComponentMixin implements ChatCopyAccessor {
 
     @Shadow
     protected abstract int getLineHeight();
+
+    @ModifyVariable(method = "addMessage", at = @At("HEAD"), argsOnly = true)
+    private Component cleartags$chatReminder(Component content) {
+        return ChatReminderHelper.processIncomingChat(content);
+    }
 
     @ModifyConstant(
         method = {"addMessageToDisplayQueue", "addMessageToQueue"},

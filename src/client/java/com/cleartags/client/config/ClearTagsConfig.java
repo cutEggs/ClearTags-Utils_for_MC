@@ -18,6 +18,8 @@ public final class ClearTagsConfig {
     public static final int SHORTCUT_SLOT_COUNT = 12; // 4 x 3 grid
     public static final int MIN_STOP_GRACE_TICKS = 0;
     public static final int MAX_STOP_GRACE_TICKS = 4;
+    public static final int MIN_OUTLINE_WIDTH = 1;
+    public static final int MAX_OUTLINE_WIDTH = 4;
     private static final int CURRENT_CONFIG_VERSION = 4;
 
     private static final Logger LOGGER = LoggerFactory.getLogger("cleartags");
@@ -53,6 +55,12 @@ public final class ClearTagsConfig {
     public boolean preventHoeTill = false;
     public boolean preventShovelPath = false;
     public boolean preventAxeStrip = false;
+    public boolean preventAxeBreakStems = false;
+    public boolean chatReminder = true;
+    public ItemEspMode itemEspMode = ItemEspMode.OFF;
+    public ItemEspStyle itemEspStyle = ItemEspStyle.OUTLINE_ONLY;
+    public boolean itemEspItemColor = true;
+    public int itemEspOutlineWidth = 2; // 1..4 px
     public int stopMoveGraceTicks = 0; // 0 (off) to 4 ticks (0.20s)
     public boolean mcfEnabled = true;
     public boolean showFriendTracers = false;
@@ -84,6 +92,39 @@ public final class ClearTagsConfig {
         private final String translationKey;
 
         CropProtectMode(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+    }
+
+    public enum ItemEspMode {
+        OFF("option.cleartags.item_esp.off"),
+        HITBOX("option.cleartags.item_esp.on"),
+        BOX_AND_NAME("option.cleartags.item_esp.on_and_name");
+
+        private final String translationKey;
+
+        ItemEspMode(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+    }
+
+    public enum ItemEspStyle {
+        HITBOX_OUTLINE("option.cleartags.item_esp_style.hitbox_outline"),
+        HITBOX_FILLED("option.cleartags.item_esp_style.hitbox_filled"),
+        OUTLINE_ONLY("option.cleartags.item_esp_style.outline_only"),
+        OUTLINE_FILLED("option.cleartags.item_esp_style.outline_filled");
+
+        private final String translationKey;
+
+        ItemEspStyle(String translationKey) {
             this.translationKey = translationKey;
         }
 
@@ -261,6 +302,13 @@ public final class ClearTagsConfig {
         if (cropProtectMode == null) {
             cropProtectMode = CropProtectMode.HOE_ONLY;
         }
+        if (itemEspMode == null) {
+            itemEspMode = ItemEspMode.OFF;
+        }
+        if (itemEspStyle == null) {
+            itemEspStyle = ItemEspStyle.OUTLINE_ONLY;
+        }
+        itemEspOutlineWidth = Math.max(MIN_OUTLINE_WIDTH, Math.min(MAX_OUTLINE_WIDTH, itemEspOutlineWidth));
     }
 
     private static float clampScale(float value, float fallback) {

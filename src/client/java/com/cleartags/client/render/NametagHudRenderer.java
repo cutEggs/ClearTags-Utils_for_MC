@@ -53,7 +53,6 @@ public final class NametagHudRenderer {
 
     public static void extract(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
         ClearTagsConfig config = ClearTagsConfig.get();
-        if (!config.enabled) return;
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
@@ -66,6 +65,11 @@ public final class NametagHudRenderer {
         camera.getViewRotationProjectionMatrix(VIEW_PROJ_MATRIX);
 
         float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
+
+        // Draw dropped item ESP hitboxes & labels independently of the player nametag master toggle
+        ItemEspRenderer.renderHudOverlay(graphics, mc, camera, VIEW_PROJ_MATRIX, partialTick);
+
+        if (!config.enabled) return;
 
         List<AbstractClientPlayer> players = new ArrayList<>();
         for (AbstractClientPlayer player : mc.level.players()) {
