@@ -20,7 +20,14 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 public class ClearTagsConfigScreen extends Screen {
-    private static final int TOTAL_PAGES = 3;
+    private static final int TOTAL_PAGES = 4;
+    private static final int MAX_CONTENT_ROWS = 6;
+    private static final String[] TAB_KEYS = {
+        "tab.cleartags.nametags",
+        "tab.cleartags.visuals",
+        "tab.cleartags.social",
+        "tab.cleartags.qols"
+    };
 
     @Nullable
     private final Screen parent;
@@ -28,6 +35,11 @@ public class ClearTagsConfigScreen extends Screen {
     private ScaleSlider nearScaleSlider;
     private ScaleSlider farScaleSlider;
     private CycleButton<Boolean> breakThroughWallsButton;
+
+    private int activeTabX;
+    private int activeTabY;
+    private int activeTabW;
+    private int footerHintY;
 
     public ClearTagsConfigScreen(@Nullable Screen parent) {
         this(parent, 0);
@@ -45,24 +57,46 @@ public class ClearTagsConfigScreen extends Screen {
 
         int colW = 152;
         int colGap = 8;
-        int fullW = colW * 2 + colGap;
+        int fullW = colW * 2 + colGap; // 312px
         int buttonH = 20;
         int rowStep = 24;
 
         int leftX = (this.width - fullW) / 2;
         int rightX = leftX + colW + colGap;
-        int topY = Math.max(34, (this.height - (8 * rowStep + 24)) / 2);
 
-        if (currentPage == 0) {
-            initNametagPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, topY);
-        } else if (currentPage == 1) {
-            initUtilityPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, topY);
-        } else {
-            initQolPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, topY);
+        // Vertical layout: title (y=12) -> 4 category tabs -> 6 content rows -> footer nav -> hint
+        int totalBlockH = 28 + MAX_CONTENT_ROWS * rowStep + 6 + buttonH + 18;
+        int tabY = Math.max(28, (this.height - totalBlockH) / 2);
+
+        // Top 4 clickable category tabs (75 * 4 + 4 * 3 = 312px == fullW)
+        int tabGap = 4;
+        int tabW = (fullW - tabGap * (TOTAL_PAGES - 1)) / TOTAL_PAGES;
+        for (int i = 0; i < TOTAL_PAGES; i++) {
+            final int targetPage = i;
+            int tx = leftX + i * (tabW + tabGap);
+            Button tabBtn = this.addRenderableWidget(
+                Button.builder(Component.translatable(TAB_KEYS[i]), btn -> switchPage(targetPage))
+                    .bounds(tx, tabY, tabW, buttonH)
+                    .build()
+            );
+            if (i == currentPage) {
+                tabBtn.active = false;
+                activeTabX = tx;
+                activeTabY = tabY;
+                activeTabW = tabW;
+            }
         }
 
-        // Fixed footer: Page switcher + Done button
-        int navY = topY + 7 * rowStep + 6;
+        int contentY = tabY + 28;
+        switch (currentPage) {
+            case 0 -> initNametagPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, contentY);
+            case 1 -> initVisualsPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, contentY);
+            case 2 -> initSocialPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, contentY);
+            default -> initQolPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, contentY);
+        }
+
+        // Fixed footer: Prev / Done / Next
+        int navY = contentY + MAX_CONTENT_ROWS * rowStep + 6;
         int navBtnW = 90;
 
         Button prevBtn = this.addRenderableWidget(
@@ -85,14 +119,19 @@ public class ClearTagsConfigScreen extends Screen {
                 .bounds((this.width - doneW) / 2, navY, doneW, buttonH)
                 .build()
         );
+
+        footerHintY = navY + buttonH + 8;
     }
 
+    /**
+     * Tab 1: Nametags (all player nametag toggles and scaling).
+     */
     private void initNametagPage(
         ClearTagsConfig cfg,
         int leftX, int rightX, int colW, int fullW,
         int buttonH, int rowStep, int y
     ) {
-        // Row 1: Master switch & Auto Scale toggle
+        // Row 1: Nametags master switch & Auto Scale toggle
         addToggle(leftX, y, colW, buttonH, "option.cleartags.enabled", cfg.enabled, v -> cfg.enabled = v);
         addToggle(rightX, y, colW, buttonH, "option.cleartags.auto_scale", cfg.autoScale, v -> {
             cfg.autoScale = v;
@@ -137,8 +176,19 @@ public class ClearTagsConfigScreen extends Screen {
         addToggle(rightX, y, colW, buttonH, "option.cleartags.antibot", cfg.antiBot, v -> cfg.antiBot = v);
         y += rowStep;
 
-        // Row 6: Tracers & Player ESP (OFF / Skeleton / Hitbox / Hitbox Filled / Outline / Outline Filled)
-        addToggle(leftX, y, colW, buttonH, "option.cleartags.show_tracers", cfg.showTracers, v -> cfg.showTracers = v);
+        // Row 6: Show Self Nametag (for Freecam / F5)
+        addToggle(leftX, y, fullW, buttonH, "option.cleartags.show_self", cfg.showSelf, v -> cfg.showSelf = v);
+    }
+
+    /**
+     * Tab 2: Visuals / ESP (Player ESP, Tracers, Dropped Item ESP, Outline Width, Break Indicator).
+     */
+    private void initVisualsPage(
+        ClearTagsConfig cfg,
+        int leftX, int rightX, int colW, int fullW,
+        int buttonH, int rowStep, int y
+    ) {
+        // Row 1: Player ESP & Tracers
         this.addRenderableWidget(
             new CycleButton.Builder<PlayerEspMode>(
                 mode -> Component.translatable(mode.translationKey()),
@@ -146,7 +196,7 @@ public class ClearTagsConfigScreen extends Screen {
             )
                 .withValues(PlayerEspMode.values())
                 .create(
-                    rightX, y, colW, buttonH,
+                    leftX, y, colW, buttonH,
                     Component.translatable("option.cleartags.player_esp"),
                     (button, value) -> {
                         cfg.playerEspMode = value;
@@ -155,43 +205,51 @@ public class ClearTagsConfigScreen extends Screen {
                     }
                 )
         );
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.show_tracers", cfg.showTracers, v -> cfg.showTracers = v);
         y += rowStep;
 
-        // Row 7: Show Self Nametag (for Freecam / F5)
-        addToggle(leftX, y, fullW, buttonH, "option.cleartags.show_self", cfg.showSelf, v -> cfg.showSelf = v);
-    }
-
-    private void initUtilityPage(
-        ClearTagsConfig cfg,
-        int leftX, int rightX, int colW, int fullW,
-        int buttonH, int rowStep, int y
-    ) {
-        // Row 1: Auto Toggle Sprint & F2 Auto-Copy Screenshot
-        addToggle(leftX, y, colW, buttonH, "option.cleartags.auto_sprint", cfg.autoSprint, v -> cfg.autoSprint = v);
-        addToggle(rightX, y, colW, buttonH, "option.cleartags.auto_copy_screenshot", cfg.autoCopyScreenshot, v -> cfg.autoCopyScreenshot = v);
-        y += rowStep;
-
-        // Row 2: Alt+Click Copy Chat & Infinite Chat History
-        addToggle(leftX, y, colW, buttonH, "option.cleartags.alt_copy_chat", cfg.altClickCopyChat, v -> cfg.altClickCopyChat = v);
-        addToggle(rightX, y, colW, buttonH, "option.cleartags.infinite_chat", cfg.infiniteChat, v -> cfg.infiniteChat = v);
-        y += rowStep;
-
-        // Row 3: Chat Reminder & Open Command Shortcuts
-        addToggle(leftX, y, colW, buttonH, "option.cleartags.chat_reminder", cfg.chatReminder, v -> cfg.chatReminder = v);
+        // Row 2: Dropped Item ESP mode (OFF / ON / ON + NAME)
         this.addRenderableWidget(
-            Button.builder(Component.translatable("button.cleartags.open_shortcuts"), btn -> {
-                if (this.minecraft != null) {
-                    this.minecraft.gui.setScreen(new CommandShortcutScreen(this));
-                }
-            }).bounds(rightX, y, colW, buttonH).build()
+            new CycleButton.Builder<ItemEspMode>(
+                mode -> Component.translatable(mode.translationKey()),
+                () -> cfg.itemEspMode
+            )
+                .withValues(ItemEspMode.values())
+                .create(
+                    leftX, y, fullW, buttonH,
+                    Component.translatable("option.cleartags.item_esp"),
+                    (button, value) -> {
+                        cfg.itemEspMode = value;
+                        ClearTagsConfig.save();
+                    }
+                )
         );
         y += rowStep;
 
-        // Row 4: Stop Moving After Command grace ticks slider (0 - 4 ticks)
-        this.addRenderableWidget(new StopGraceSlider(leftX, y, fullW, buttonH, cfg));
+        // Row 3: Item ESP Style & Item Color toggle
+        this.addRenderableWidget(
+            new CycleButton.Builder<ItemEspStyle>(
+                style -> Component.translatable(style.translationKey()),
+                () -> cfg.itemEspStyle
+            )
+                .withValues(ItemEspStyle.values())
+                .create(
+                    leftX, y, colW, buttonH,
+                    Component.translatable("option.cleartags.item_esp_style"),
+                    (button, value) -> {
+                        cfg.itemEspStyle = value;
+                        ClearTagsConfig.save();
+                    }
+                )
+        );
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.item_esp_color", cfg.itemEspItemColor, v -> cfg.itemEspItemColor = v);
         y += rowStep;
 
-        // Row 5: Break Indicator mode selector & See Through Walls toggle
+        // Row 4: Shared ESP Outline Width slider (1px - 4px)
+        this.addRenderableWidget(new OutlineWidthSlider(leftX, y, fullW, buttonH, cfg));
+        y += rowStep;
+
+        // Row 5: Break Indicator & BreakESP Thru Walls
         this.addRenderableWidget(
             new CycleButton.Builder<BreakIndicatorMode>(
                 mode -> Component.translatable(mode.translationKey()),
@@ -222,24 +280,60 @@ public class ClearTagsConfigScreen extends Screen {
                 )
         );
         breakThroughWallsButton.active = (cfg.breakIndicatorMode != BreakIndicatorMode.OFF);
-        y += rowStep;
+    }
 
-        // Row 6: MCF toggle & Show Friend Tracers toggle
+    /**
+     * Tab 3: Social, Chat & Shortcuts (Friends, Tab Highlight, Chat tools, F2 Copy, Shortcuts).
+     */
+    private void initSocialPage(
+        ClearTagsConfig cfg,
+        int leftX, int rightX, int colW, int fullW,
+        int buttonH, int rowStep, int y
+    ) {
+        // Row 1: MCF & Friend Tracers
         addToggle(leftX, y, colW, buttonH, "option.cleartags.mcf", cfg.mcfEnabled, v -> cfg.mcfEnabled = v);
         addToggle(rightX, y, colW, buttonH, "option.cleartags.friend_tracers", cfg.showFriendTracers, v -> cfg.showFriendTracers = v);
         y += rowStep;
 
-        // Row 7: Edit Friend List button
+        // Row 2: Show Tab Friends (light-blue friends + Chroma self) & Edit Friend List
+        addToggle(leftX, y, colW, buttonH, "option.cleartags.show_tab_friends", cfg.showTabFriends, v -> cfg.showTabFriends = v);
         int friendCount = cfg.friends != null ? cfg.friends.size() : 0;
         this.addRenderableWidget(
             Button.builder(Component.translatable("button.cleartags.edit_friends", friendCount), btn -> {
                 if (this.minecraft != null) {
                     this.minecraft.gui.setScreen(new FriendListScreen(this));
                 }
+            }).bounds(rightX, y, colW, buttonH).build()
+        );
+        y += rowStep;
+
+        // Row 3: Chat Reminder & Alt+Click Copy Chat
+        addToggle(leftX, y, colW, buttonH, "option.cleartags.chat_reminder", cfg.chatReminder, v -> cfg.chatReminder = v);
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.alt_copy_chat", cfg.altClickCopyChat, v -> cfg.altClickCopyChat = v);
+        y += rowStep;
+
+        // Row 4: Infinite Chat & F2 Auto Copy Screenshot
+        addToggle(leftX, y, colW, buttonH, "option.cleartags.infinite_chat", cfg.infiniteChat, v -> cfg.infiniteChat = v);
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.auto_copy_screenshot", cfg.autoCopyScreenshot, v -> cfg.autoCopyScreenshot = v);
+        y += rowStep;
+
+        // Row 5: Open Command Shortcuts screen
+        this.addRenderableWidget(
+            Button.builder(Component.translatable("button.cleartags.open_shortcuts"), btn -> {
+                if (this.minecraft != null) {
+                    this.minecraft.gui.setScreen(new CommandShortcutScreen(this));
+                }
             }).bounds(leftX, y, fullW, buttonH).build()
         );
+        y += rowStep;
+
+        // Row 6: Stop-Move Buffer slider (0 - 4 ticks)
+        this.addRenderableWidget(new StopGraceSlider(leftX, y, fullW, buttonH, cfg));
     }
 
+    /**
+     * Tab 4: QoLs & Farming (Crop/Tool protections, Fish Reminder, Auto Sprint).
+     */
     private void initQolPage(
         ClearTagsConfig cfg,
         int leftX, int rightX, int colW, int fullW,
@@ -273,7 +367,7 @@ public class ClearTagsConfigScreen extends Screen {
         addToggle(rightX, y, colW, buttonH, "option.cleartags.no_axe_strip", cfg.preventAxeStrip, v -> cfg.preventAxeStrip = v);
         y += rowStep;
 
-        // Row 4: Anti Axe Break Melon/Pumpkin Stems & Fish Reminder (OFF / SOUND / TEXT_AND_SOUND)
+        // Row 4: Anti Axe Break Stems & Fish Reminder
         addToggle(leftX, y, colW, buttonH, "option.cleartags.no_axe_break_stems", cfg.preventAxeBreakStems, v -> cfg.preventAxeBreakStems = v);
         this.addRenderableWidget(
             new CycleButton.Builder<FishReminderMode>(
@@ -292,45 +386,8 @@ public class ClearTagsConfigScreen extends Screen {
         );
         y += rowStep;
 
-        // Row 5: Dropped Item ESP mode (OFF / ON / ON + NAME)
-        this.addRenderableWidget(
-            new CycleButton.Builder<ItemEspMode>(
-                mode -> Component.translatable(mode.translationKey()),
-                () -> cfg.itemEspMode
-            )
-                .withValues(ItemEspMode.values())
-                .create(
-                    leftX, y, fullW, buttonH,
-                    Component.translatable("option.cleartags.item_esp"),
-                    (button, value) -> {
-                        cfg.itemEspMode = value;
-                        ClearTagsConfig.save();
-                    }
-                )
-        );
-        y += rowStep;
-
-        // Row 6: Item ESP Style (Outline / Hitbox) & Item Color toggle
-        this.addRenderableWidget(
-            new CycleButton.Builder<ItemEspStyle>(
-                style -> Component.translatable(style.translationKey()),
-                () -> cfg.itemEspStyle
-            )
-                .withValues(ItemEspStyle.values())
-                .create(
-                    leftX, y, colW, buttonH,
-                    Component.translatable("option.cleartags.item_esp_style"),
-                    (button, value) -> {
-                        cfg.itemEspStyle = value;
-                        ClearTagsConfig.save();
-                    }
-                )
-        );
-        addToggle(rightX, y, colW, buttonH, "option.cleartags.item_esp_color", cfg.itemEspItemColor, v -> cfg.itemEspItemColor = v);
-        y += rowStep;
-
-        // Row 7: Outline Width slider (1px - 4px)
-        this.addRenderableWidget(new OutlineWidthSlider(leftX, y, fullW, buttonH, cfg));
+        // Row 5: Auto Toggle Sprint
+        addToggle(leftX, y, fullW, buttonH, "option.cleartags.auto_sprint", cfg.autoSprint, v -> cfg.autoSprint = v);
     }
 
     private void switchPage(int newPage) {
@@ -354,34 +411,30 @@ public class ClearTagsConfigScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
-        String pageTitleKey = switch (currentPage) {
-            case 0 -> "screen.cleartags.page1";
-            case 1 -> "screen.cleartags.page2";
-            default -> "screen.cleartags.page3";
-        };
-        Component header = Component.translatable(
-            "screen.cleartags.header_format",
-            Component.translatable(pageTitleKey),
-            currentPage + 1,
-            TOTAL_PAGES
-        );
-        graphics.centeredText(this.font, header, this.width / 2, 16, 0xFFFFFFFF);
+        // Screen title
+        graphics.centeredText(this.font, this.title, this.width / 2, Math.max(8, activeTabY - 14), 0xFFFFFFFF);
 
-        int topY = Math.max(34, (this.height - (8 * 24 + 24)) / 2);
-        if (currentPage == 1) {
+        // Active category tab cyan accent underline + subtle outline
+        if (activeTabW > 0) {
+            graphics.outline(activeTabX, activeTabY, activeTabW, 20, 0xFF55FFFF);
+            graphics.fill(activeTabX + 1, activeTabY + 18, activeTabX + activeTabW - 1, activeTabY + 20, 0xFF55FFFF);
+        }
+
+        // Context-specific footer hint
+        if (currentPage == 2) {
             graphics.centeredText(
                 this.font,
                 Component.translatable("hint.cleartags.shortcuts_key"),
                 this.width / 2,
-                topY + 7 * 24 + 32,
+                footerHintY,
                 0xFFAAAAAA
             );
-        } else if (currentPage == 2) {
+        } else if (currentPage == 3) {
             graphics.centeredText(
                 this.font,
                 Component.translatable("hint.cleartags.crop_protect"),
                 this.width / 2,
-                topY + 7 * 24 + 32,
+                footerHintY,
                 0xFFAAAAAA
             );
         }

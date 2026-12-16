@@ -67,6 +67,7 @@ public final class ClearTagsConfig {
     public int stopMoveGraceTicks = 0; // 0 (off) to 4 ticks (0.20s)
     public boolean mcfEnabled = true;
     public boolean showFriendTracers = false;
+    public boolean showTabFriends = true;
     public List<String> friends = null;
     public List<CommandShortcut> shortcuts = null;
 

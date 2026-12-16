@@ -18,6 +18,7 @@
 		"MouseHandlerMixin",
 		"MultiPlayerGameModeAccessor",
 		"MultiPlayerGameModeMixin",
+		"PlayerTabOverlayMixin",
 		"ScreenshotMixin"
 	],
 	"injectors": {
