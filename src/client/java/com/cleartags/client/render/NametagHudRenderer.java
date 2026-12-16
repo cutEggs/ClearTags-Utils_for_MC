@@ -130,7 +130,9 @@ public final class NametagHudRenderer {
                 Vec3 bodyPos = player.getPosition(partialTick).add(0.0, player.getBbHeight() * 0.5, 0.0);
                 Vector2f target = projectTracerTarget(bodyPos, camPos, VIEW_ROT_MATRIX, VIEW_PROJ_MATRIX, guiW, guiH);
                 double dist = Math.sqrt(player.distanceToSqr(camPos));
-                int color = isFriend ? TRACER_FRIEND_COLOR : pickTracerGradientColor(dist);
+                int color = isFriend
+                    ? ((TRACER_ALPHA << 24) | PlayerEspRenderer.resolvePlayerRgb(player))
+                    : pickTracerGradientColor(dist);
                 drawLine(graphics, crosshairX, crosshairY, target.x, target.y, color);
             }
         }
@@ -151,8 +153,8 @@ public final class NametagHudRenderer {
             float scale = computeTagScale(config, dist, fovFactor) * guiNorm;
 
             PlayerTagData data = PlayerTagData.from(mc, player);
-            boolean isFriend = config.isFriend(data.name());
-            drawTag(graphics, font, config, data, screen.x, screen.y, scale, isFriend);
+            int accentArgb = 0xFF000000 | PlayerEspRenderer.resolvePlayerRgb(player);
+            drawTag(graphics, font, config, data, screen.x, screen.y, scale, accentArgb);
         }
     }
 
@@ -309,7 +311,7 @@ public final class NametagHudRenderer {
         float anchorX,
         float anchorY,
         float scale,
-        boolean isFriend
+        int accentArgb
     ) {
         StringBuilder prefixBuilder = new StringBuilder(data.name());
         if (config.showGameMode) {
@@ -336,8 +338,8 @@ public final class NametagHudRenderer {
         int boxX = -boxW / 2;
         int boxY = -boxH;
 
-        int borderColor = isFriend ? FRIEND_COLOR : BOX_BORDER_COLOR;
-        int textColor = isFriend ? FRIEND_COLOR : TEXT_COLOR;
+        int borderColor = accentArgb;
+        int textColor = accentArgb;
 
         Matrix3x2fStack pose = graphics.pose();
         pose.pushMatrix();
