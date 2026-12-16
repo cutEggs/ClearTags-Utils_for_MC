@@ -7,13 +7,18 @@ import com.cleartags.client.config.ClearTagsConfig.FishReminderMode;
 import com.cleartags.client.config.ClearTagsConfig.ItemEspMode;
 import com.cleartags.client.config.ClearTagsConfig.ItemEspStyle;
 import com.cleartags.client.config.ClearTagsConfig.PlayerEspMode;
+import com.cleartags.client.config.ClearTagsConfig.SelfShaderMode;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Consumer;
@@ -22,6 +27,7 @@ import java.util.function.Supplier;
 public class ClearTagsConfigScreen extends Screen {
     private static final int TOTAL_PAGES = 4;
     private static final int MAX_CONTENT_ROWS = 6;
+    private static final int TAB_HEIGHT = 20;
     private static final String[] TAB_KEYS = {
         "tab.cleartags.nametags",
         "tab.cleartags.visuals",
@@ -36,9 +42,12 @@ public class ClearTagsConfigScreen extends Screen {
     private ScaleSlider farScaleSlider;
     private CycleButton<Boolean> breakThroughWallsButton;
 
-    private int activeTabX;
-    private int activeTabY;
-    private int activeTabW;
+    // Layout bounds for custom modern tab header strip & options backdrop
+    private int panelLeftX;
+    private int panelWidth;
+    private int tabBarY;
+    private int contentStartY;
+    private int contentAreaH;
     private int footerHintY;
 
     public ClearTagsConfigScreen(@Nullable Screen parent) {
@@ -64,39 +73,24 @@ public class ClearTagsConfigScreen extends Screen {
         int leftX = (this.width - fullW) / 2;
         int rightX = leftX + colW + colGap;
 
-        // Vertical layout: title (y=12) -> 4 category tabs -> 6 content rows -> footer nav -> hint
-        int totalBlockH = 28 + MAX_CONTENT_ROWS * rowStep + 6 + buttonH + 18;
-        int tabY = Math.max(28, (this.height - totalBlockH) / 2);
+        int totalBlockH = TAB_HEIGHT + 12 + MAX_CONTENT_ROWS * rowStep + 10 + buttonH + 16;
+        int tabY = Math.max(26, (this.height - totalBlockH) / 2);
 
-        // Top 4 clickable category tabs (75 * 4 + 4 * 3 = 312px == fullW)
-        int tabGap = 4;
-        int tabW = (fullW - tabGap * (TOTAL_PAGES - 1)) / TOTAL_PAGES;
-        for (int i = 0; i < TOTAL_PAGES; i++) {
-            final int targetPage = i;
-            int tx = leftX + i * (tabW + tabGap);
-            Button tabBtn = this.addRenderableWidget(
-                Button.builder(Component.translatable(TAB_KEYS[i]), btn -> switchPage(targetPage))
-                    .bounds(tx, tabY, tabW, buttonH)
-                    .build()
-            );
-            if (i == currentPage) {
-                tabBtn.active = false;
-                activeTabX = tx;
-                activeTabY = tabY;
-                activeTabW = tabW;
-            }
-        }
+        this.panelLeftX = leftX;
+        this.panelWidth = fullW;
+        this.tabBarY = tabY;
+        this.contentStartY = tabY + TAB_HEIGHT + 12;
+        this.contentAreaH = MAX_CONTENT_ROWS * rowStep;
 
-        int contentY = tabY + 28;
         switch (currentPage) {
-            case 0 -> initNametagPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, contentY);
-            case 1 -> initVisualsPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, contentY);
-            case 2 -> initSocialPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, contentY);
-            default -> initQolPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, contentY);
+            case 0 -> initNametagPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, contentStartY);
+            case 1 -> initVisualsPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, contentStartY);
+            case 2 -> initSocialPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, contentStartY);
+            default -> initQolPage(cfg, leftX, rightX, colW, fullW, buttonH, rowStep, contentStartY);
         }
 
         // Fixed footer: Prev / Done / Next
-        int navY = contentY + MAX_CONTENT_ROWS * rowStep + 6;
+        int navY = contentStartY + contentAreaH + 8;
         int navBtnW = 90;
 
         Button prevBtn = this.addRenderableWidget(
@@ -120,7 +114,7 @@ public class ClearTagsConfigScreen extends Screen {
                 .build()
         );
 
-        footerHintY = navY + buttonH + 8;
+        this.footerHintY = navY + buttonH + 8;
     }
 
     /**
@@ -181,7 +175,7 @@ public class ClearTagsConfigScreen extends Screen {
     }
 
     /**
-     * Tab 2: Visuals / ESP (Player ESP, Tracers, Dropped Item ESP, Outline Width, Break Indicator).
+     * Tab 2: Visuals / ESP (Player ESP, Tracers, SelfShader, Gamma, Dropped Item ESP, Outline Width, Break Indicator).
      */
     private void initVisualsPage(
         ClearTagsConfig cfg,
@@ -208,7 +202,26 @@ public class ClearTagsConfigScreen extends Screen {
         addToggle(rightX, y, colW, buttonH, "option.cleartags.show_tracers", cfg.showTracers, v -> cfg.showTracers = v);
         y += rowStep;
 
-        // Row 2: Dropped Item ESP mode (OFF / ON / ON + NAME)
+        // Row 2: SelfShader (first-person hand & held item highlight) & Gamma slider (Default - 1500%)
+        this.addRenderableWidget(
+            new CycleButton.Builder<SelfShaderMode>(
+                mode -> Component.translatable(mode.translationKey()),
+                () -> cfg.selfShaderMode
+            )
+                .withValues(SelfShaderMode.values())
+                .create(
+                    leftX, y, colW, buttonH,
+                    Component.translatable("option.cleartags.self_shader"),
+                    (button, value) -> {
+                        cfg.selfShaderMode = value;
+                        ClearTagsConfig.save();
+                    }
+                )
+        );
+        this.addRenderableWidget(new GammaSlider(rightX, y, colW, buttonH, cfg));
+        y += rowStep;
+
+        // Row 3: Dropped Item ESP mode (OFF / ON / ON + NAME)
         this.addRenderableWidget(
             new CycleButton.Builder<ItemEspMode>(
                 mode -> Component.translatable(mode.translationKey()),
@@ -226,7 +239,7 @@ public class ClearTagsConfigScreen extends Screen {
         );
         y += rowStep;
 
-        // Row 3: Item ESP Style & Item Color toggle
+        // Row 4: Item ESP Style & Item Color toggle
         this.addRenderableWidget(
             new CycleButton.Builder<ItemEspStyle>(
                 style -> Component.translatable(style.translationKey()),
@@ -245,11 +258,11 @@ public class ClearTagsConfigScreen extends Screen {
         addToggle(rightX, y, colW, buttonH, "option.cleartags.item_esp_color", cfg.itemEspItemColor, v -> cfg.itemEspItemColor = v);
         y += rowStep;
 
-        // Row 4: Shared ESP Outline Width slider (1px - 4px)
+        // Row 5: Shared ESP Outline Width slider (1px - 4px)
         this.addRenderableWidget(new OutlineWidthSlider(leftX, y, fullW, buttonH, cfg));
         y += rowStep;
 
-        // Row 5: Break Indicator & BreakESP Thru Walls
+        // Row 6: Break Indicator & BreakESP Thru Walls
         this.addRenderableWidget(
             new CycleButton.Builder<BreakIndicatorMode>(
                 mode -> Component.translatable(mode.translationKey()),
@@ -332,7 +345,7 @@ public class ClearTagsConfigScreen extends Screen {
     }
 
     /**
-     * Tab 4: QoLs & Farming (Crop/Tool protections, Fish Reminder, Auto Sprint).
+     * Tab 4: QoLs & Farming (Crop/Tool protections, Copper scrape protection, Fish Reminder, Auto Sprint).
      */
     private void initQolPage(
         ClearTagsConfig cfg,
@@ -367,8 +380,12 @@ public class ClearTagsConfigScreen extends Screen {
         addToggle(rightX, y, colW, buttonH, "option.cleartags.no_axe_strip", cfg.preventAxeStrip, v -> cfg.preventAxeStrip = v);
         y += rowStep;
 
-        // Row 4: Anti Axe Break Stems & Fish Reminder
+        // Row 4: Anti Axe Break Stems & Anti Axe Scrape Copper
         addToggle(leftX, y, colW, buttonH, "option.cleartags.no_axe_break_stems", cfg.preventAxeBreakStems, v -> cfg.preventAxeBreakStems = v);
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.no_axe_scrape_copper", cfg.preventAxeScrapeCopper, v -> cfg.preventAxeScrapeCopper = v);
+        y += rowStep;
+
+        // Row 5: Fish Reminder & Auto Toggle Sprint
         this.addRenderableWidget(
             new CycleButton.Builder<FishReminderMode>(
                 mode -> Component.translatable(mode.translationKey()),
@@ -376,7 +393,7 @@ public class ClearTagsConfigScreen extends Screen {
             )
                 .withValues(FishReminderMode.values())
                 .create(
-                    rightX, y, colW, buttonH,
+                    leftX, y, colW, buttonH,
                     Component.translatable("option.cleartags.fish_reminder"),
                     (button, value) -> {
                         cfg.fishReminderMode = value;
@@ -384,10 +401,7 @@ public class ClearTagsConfigScreen extends Screen {
                     }
                 )
         );
-        y += rowStep;
-
-        // Row 5: Auto Toggle Sprint
-        addToggle(leftX, y, fullW, buttonH, "option.cleartags.auto_sprint", cfg.autoSprint, v -> cfg.autoSprint = v);
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.auto_sprint", cfg.autoSprint, v -> cfg.autoSprint = v);
     }
 
     private void switchPage(int newPage) {
@@ -408,17 +422,76 @@ public class ClearTagsConfigScreen extends Screen {
     }
 
     @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean isDoubleClick) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            double mx = event.x();
+            double my = event.y();
+            if (my >= tabBarY && my <= tabBarY + TAB_HEIGHT && mx >= panelLeftX && mx <= panelLeftX + panelWidth) {
+                int tabW = panelWidth / TOTAL_PAGES;
+                int clickedIdx = Math.max(0, Math.min(TOTAL_PAGES - 1, (int) ((mx - panelLeftX) / tabW)));
+                if (clickedIdx != currentPage && this.minecraft != null) {
+                    this.minecraft.getSoundManager().play(
+                        SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.0f)
+                    );
+                    switchPage(clickedIdx);
+                    return true;
+                }
+            }
+        }
+        return super.mouseClicked(event, isDoubleClick);
+    }
+
+    @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        // Draw subtle dark glass container behind options so the top tab strip and content panel feel cleanly unified
+        int cardPad = 6;
+        int cardLeft = panelLeftX - cardPad;
+        int cardRight = panelLeftX + panelWidth + cardPad;
+        int cardTop = tabBarY;
+        int cardBottom = contentStartY + contentAreaH + 2;
+        graphics.fill(cardLeft, cardTop, cardRight, cardBottom, 0x77090C12);
+        graphics.outline(cardLeft, cardTop, cardRight - cardLeft, cardBottom - cardTop, 0x883A4759);
+
+        // Draw custom flat modern category tab header bar (visually distinct from vanilla option buttons below!)
+        graphics.fill(cardLeft + 1, tabBarY + 1, cardRight - 1, tabBarY + TAB_HEIGHT, 0xCC0D121B);
+        graphics.fill(cardLeft + 1, tabBarY + TAB_HEIGHT, cardRight - 1, tabBarY + TAB_HEIGHT + 1, 0xCC4B5D73);
+
+        int tabW = panelWidth / TOTAL_PAGES;
+        for (int i = 0; i < TOTAL_PAGES; i++) {
+            int tx = panelLeftX + i * tabW;
+            int tw = (i == TOTAL_PAGES - 1) ? (panelLeftX + panelWidth - tx) : tabW;
+            boolean active = (i == currentPage);
+            boolean hovered = !active
+                && mouseX >= tx && mouseX < tx + tw
+                && mouseY >= tabBarY && mouseY < tabBarY + TAB_HEIGHT;
+
+            if (active) {
+                graphics.fill(tx, tabBarY + 1, tx + tw, tabBarY + TAB_HEIGHT, 0xDD173044);
+                // Bright 2px cyan accent bar directly on the divider line
+                graphics.fill(tx, tabBarY + TAB_HEIGHT - 1, tx + tw, tabBarY + TAB_HEIGHT + 1, 0xFF55FFFF);
+            } else if (hovered) {
+                graphics.fill(tx, tabBarY + 1, tx + tw, tabBarY + TAB_HEIGHT, 0x88202D3E);
+            }
+
+            // Subtle vertical separator between tabs
+            if (i > 0) {
+                graphics.fill(tx, tabBarY + 4, tx + 1, tabBarY + TAB_HEIGHT - 3, 0x664A5A6E);
+            }
+
+            int textColor = active ? 0xFF55FFFF : (hovered ? 0xFFE6F2FF : 0xFF9AA8B8);
+            graphics.centeredText(
+                this.font,
+                Component.translatable(TAB_KEYS[i]),
+                tx + tw / 2,
+                tabBarY + (TAB_HEIGHT - this.font.lineHeight) / 2 + 1,
+                textColor
+            );
+        }
+
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
-        // Screen title
-        graphics.centeredText(this.font, this.title, this.width / 2, Math.max(8, activeTabY - 14), 0xFFFFFFFF);
-
-        // Active category tab cyan accent underline + subtle outline
-        if (activeTabW > 0) {
-            graphics.outline(activeTabX, activeTabY, activeTabW, 20, 0xFF55FFFF);
-            graphics.fill(activeTabX + 1, activeTabY + 18, activeTabX + activeTabW - 1, activeTabY + 20, 0xFF55FFFF);
-        }
+        // Screen title cleanly above the tab strip
+        graphics.centeredText(this.font, this.title, this.width / 2, Math.max(8, tabBarY - 14), 0xFFFFFFFF);
 
         // Context-specific footer hint
         if (currentPage == 2) {
@@ -492,6 +565,45 @@ public class ClearTagsConfigScreen extends Screen {
         @Override
         protected void applyValue() {
             setter.accept(normalizedToScale());
+            ClearTagsConfig.save();
+        }
+    }
+
+    private static final class GammaSlider extends AbstractSliderButton {
+        private final ClearTagsConfig config;
+
+        GammaSlider(int x, int y, int width, int height, ClearTagsConfig config) {
+            super(x, y, width, height, Component.empty(), gammaToNormalized(config.gammaOverride));
+            this.config = config;
+            updateMessage();
+        }
+
+        private static double gammaToNormalized(float gamma) {
+            double n = (gamma - ClearTagsConfig.MIN_GAMMA)
+                / (ClearTagsConfig.MAX_GAMMA - ClearTagsConfig.MIN_GAMMA);
+            return Math.max(0.0, Math.min(1.0, n));
+        }
+
+        private float normalizedToGamma() {
+            float raw = ClearTagsConfig.MIN_GAMMA
+                + (float) this.value * (ClearTagsConfig.MAX_GAMMA - ClearTagsConfig.MIN_GAMMA);
+            return Math.round(raw * 2.0f) / 2.0f; // 50% steps (0.0 = Default, 0.5..15.0 = 50%..1500%)
+        }
+
+        @Override
+        protected void updateMessage() {
+            float g = normalizedToGamma();
+            if (g <= 0.0f) {
+                this.setMessage(Component.translatable("option.cleartags.gamma_default"));
+            } else {
+                int percent = Math.round(g * 100.0f);
+                this.setMessage(Component.translatable("option.cleartags.gamma_value", percent + "%"));
+            }
+        }
+
+        @Override
+        protected void applyValue() {
+            this.config.gammaOverride = normalizedToGamma();
             ClearTagsConfig.save();
         }
     }

@@ -20,6 +20,8 @@ public final class ClearTagsConfig {
     public static final int MAX_STOP_GRACE_TICKS = 4;
     public static final int MIN_OUTLINE_WIDTH = 1;
     public static final int MAX_OUTLINE_WIDTH = 4;
+    public static final float MIN_GAMMA = 0.0f;  // 0% = Default (vanilla brightness)
+    public static final float MAX_GAMMA = 15.0f; // 1500% = Fullbright
     private static final int CURRENT_CONFIG_VERSION = 4;
 
     private static final Logger LOGGER = LoggerFactory.getLogger("cleartags");
@@ -57,9 +59,12 @@ public final class ClearTagsConfig {
     public boolean preventHoeTill = false;
     public boolean preventShovelPath = false;
     public boolean preventAxeStrip = false;
+    public boolean preventAxeScrapeCopper = false;
     public boolean preventAxeBreakStems = false;
     public boolean chatReminder = true;
     public FishReminderMode fishReminderMode = FishReminderMode.OFF;
+    public SelfShaderMode selfShaderMode = SelfShaderMode.OFF;
+    public float gammaOverride = 0.0f; // 0.0f = Default (vanilla), up to 15.0f (1500% fullbright)
     public ItemEspMode itemEspMode = ItemEspMode.OFF;
     public ItemEspStyle itemEspStyle = ItemEspStyle.OUTLINE_ONLY;
     public boolean itemEspItemColor = true;
@@ -115,6 +120,22 @@ public final class ClearTagsConfig {
         private final String translationKey;
 
         CropProtectMode(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+    }
+
+    public enum SelfShaderMode {
+        OFF("option.cleartags.self_shader.off"),
+        OUTLINE_ONLY("option.cleartags.self_shader.outline_only"),
+        OUTLINE_FILLED("option.cleartags.self_shader.outline_filled");
+
+        private final String translationKey;
+
+        SelfShaderMode(String translationKey) {
             this.translationKey = translationKey;
         }
 
@@ -348,6 +369,13 @@ public final class ClearTagsConfig {
         if (fishReminderMode == null) {
             fishReminderMode = FishReminderMode.OFF;
         }
+        if (selfShaderMode == null) {
+            selfShaderMode = SelfShaderMode.OFF;
+        }
+        if (Float.isNaN(gammaOverride) || Float.isInfinite(gammaOverride)) {
+            gammaOverride = 0.0f;
+        }
+        gammaOverride = Math.max(MIN_GAMMA, Math.min(MAX_GAMMA, gammaOverride));
         if (itemEspMode == null) {
             itemEspMode = ItemEspMode.OFF;
         }

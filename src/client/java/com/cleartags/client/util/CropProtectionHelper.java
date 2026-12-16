@@ -10,14 +10,19 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.HoneycombItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.PitcherCropBlock;
 import net.minecraft.world.level.block.SweetBerryBushBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.WeatheringCopper;
 import net.minecraft.world.level.block.state.BlockState;
 
 public final class CropProtectionHelper {
@@ -93,6 +98,11 @@ public final class CropProtectionHelper {
             return true;
         }
 
+        // 4. Prevent axe scraping oxidation or wax off copper blocks (allow opening copper doors/trapdoors/chests)
+        if (cfg.preventAxeScrapeCopper && stack.is(ItemTags.AXES) && isScrapableCopperBlock(state)) {
+            return true;
+        }
+
         return false;
     }
 
@@ -146,5 +156,15 @@ public final class CropProtectionHelper {
         }
         Identifier key = BuiltInRegistries.BLOCK.getKey(state.getBlock());
         return key != null && !key.getPath().startsWith("stripped_");
+    }
+
+    private static boolean isScrapableCopperBlock(BlockState state) {
+        Block block = state.getBlock();
+        // Normal right-click on interactive copper blocks opens/toggles them rather than scraping; keep that working
+        if (block instanceof DoorBlock || block instanceof TrapDoorBlock || block instanceof ChestBlock) {
+            return false;
+        }
+        return WeatheringCopper.getPrevious(state).isPresent()
+            || HoneycombItem.WAX_OFF_BY_BLOCK.get().containsKey(block);
     }
 }
