@@ -23,25 +23,24 @@
 All options are configured via a native 4-tab GUI (`K`) with zero external UI dependencies.
 
 ### Nametags
-- **2D Nametags** — Full-range HUD projection with auto-scaling (`15%–300%`), AntiBot, and Freecam/F5 self-tag support.
-- **Gear & Stats** — 6-slot equipment with enchant tags, gamemode, ping, and color-graded HP.
-- **Status Tints** — Light-blue for friends; muted gray / gray-blue for invisible players.
-
+- **2D Nametags** — Detailed Player INFO Shows on Nametags.
+                    Shows armor, items, ping, gamemode, HP and more......
 ### Visuals
-- **Player ESP & Tracers** — `Skeleton`, `Hitbox`, `Hitbox Filled`, `Outline`, `Outline Filled`, plus distance-gradient & friend tracers.
-- **SelfShader & Gamma** — First-person hand/item outline+fill shader and live fullbright slider (`Default–1500%`).
-- **Dropped Item ESP** — Hitbox or silhouette outline/fill (`1px–4px`), item-sampled colors, and optional name labels.
-- **Break Indicator** — Red→Green mining progress, optional through-walls view, and `0.2s` post-break fade-out.
+- **Better Player Rendering & SelfShaders** — Looks Cool!
+- **Gamma** — From 0% default to 1500% fullbright. 
+- **Dropped Item Redering** — Cool Shader on items with item-sampled colors, and optional name labels.
+- **Break Indicator** — Red→Green mining progress is much more visible!
 
 ### Social & Utilities
-- **Friends & Tab** — Middle-Click Friend (`MCF`), Friend List UI, and Tab list highlighting (light-blue friends + Chroma self).
-- **Chat & Screenshots** — Chat mention/whisper reminder, `Alt + Click` copy, Infinite Chat, and F2 auto-copy to clipboard.
-- **Command Shortcuts** — 12-slot grid (`G`) and sector radial wheel (`X`) with stop-move protection and Chroma chat feedback.
-- **Discord RPC** — Built-in pure-Java Windows Rich Presence with auto server icon, dimension, and play timer.
+- **Friends & Tab** — Friend List UI, and Tab list highlighting.
+- **Chat & Screenshots** — Chat mention/whisper reminder, `Alt + Click` copy message, Infinite Chat, and F2 Screenshot auto-copy.
+- **Command Shortcuts** — 12-slot grid (`G`) and sector radial wheel (`X`) to use commands faster!
+- **Discord RPC** — "Just DC RPC"
 
 ### QoLs
-- **Zero-Packet Guards** — Protects immature crops, farmland, melon/pumpkin stems, logs, grass paths, and copper (`Shift` to bypass).
-- **Fish Reminder & Auto Sprint** — Bobber-synced bite alert and Freecam-safe auto sprint.
+- **Zero-Packet Guards** — Protects immature crops, farmland, melon/pumpkin stems, logs, grass paths, and copper.
+- **Fish Reminder** — Bobber-synced bite alert.
+- **Auto Sprint** — Free your sprint Keybind!!!
 - **Particle Block ESP** — Highlights particle blocks (fertilized farmland, custom ores, ceiling drips) with an `All / Client / Server` blacklist.
 
 ---
@@ -54,7 +53,7 @@ All options are configured via a native 4-tab GUI (`K`) with zero external UI de
 | **`G`** | Open 4×3 Command Shortcuts Grid |
 | **`X`** *(Hold)* | Open Command Shortcut Radial Wheel |
 
-Config is saved automatically at `.minecraft/config/cleartags.json`.
+Config `.minecraft/config/cleartags.json`.
 
 ---
 
