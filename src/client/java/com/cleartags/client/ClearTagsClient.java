@@ -6,8 +6,10 @@ import com.cleartags.client.gui.CommandShortcutScreen;
 import com.cleartags.client.gui.RadialShortcutScreen;
 import com.cleartags.client.render.AntiBotFilter;
 import com.cleartags.client.render.NametagHudRenderer;
+import com.cleartags.client.util.DiscordRpcManager;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -43,6 +45,9 @@ public class ClearTagsClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ClearTagsConfig.load();
+        DiscordRpcManager.start();
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> DiscordRpcManager.shutdown());
+        Runtime.getRuntime().addShutdownHook(new Thread(DiscordRpcManager::shutdown, "ClearTags-DiscordRPC-Shutdown"));
 
         KeyMapping.Category category = KeyMapping.Category.register(
             Identifier.fromNamespaceAndPath(MOD_ID, "main")
@@ -71,6 +76,7 @@ public class ClearTagsClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             tickStopMoveLatch();
+            DiscordRpcManager.onClientTick(client);
 
             while (configKey.consumeClick()) {
                 if (client.player != null && client.gui.screen() == null) {

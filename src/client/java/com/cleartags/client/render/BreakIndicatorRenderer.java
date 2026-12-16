@@ -10,6 +10,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
@@ -28,23 +29,55 @@ import org.joml.Matrix4f;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 public final class BreakIndicatorRenderer {
     private static final float OUTLINE_WIDTH = 3.0f;
     private static final float HUD_HALF_LINE_WIDTH_PX = 1.25f;
     private static final int OUTLINE_ALPHA = 0xFF;
+    private static final long POST_BREAK_FADE_NANOS = 200_000_000L; // 0.2s fade-out after breaking
+    private static final int MAX_FADING_ENTRIES = 64;
+
+    private static final Map<BlockPos, FadingBreak> FADING_BREAKS = new HashMap<>();
+    private static final Map<BlockPos, VoxelShape> LAST_OTHER_BREAKS = new HashMap<>();
+    private static ClientLevel trackedLevel;
 
     private BreakIndicatorRenderer() {}
 
     /**
-     * Submits translucent 3D fill cuboids for active breaking blocks via Gizmos (normal depth-tested mode).
+     * Records a block broken by the local player so a 0.3s green fade-out indicator renders
+     * even on instant-mine blocks.
+     */
+    public static void onSelfBlockBroken(Minecraft mc, BlockPos pos, VoxelShape shape) {
+        if (mc == null || mc.level == null || pos == null) return;
+        BreakIndicatorMode mode = ClearTagsConfig.get().breakIndicatorMode;
+        if (mode != BreakIndicatorMode.ONLY_SELF && mode != BreakIndicatorMode.ALL) return;
+
+        syncTrackedLevel(mc.level);
+        long now = System.nanoTime();
+        pruneExpiredFades(now);
+        if (FADING_BREAKS.size() < MAX_FADING_ENTRIES || FADING_BREAKS.containsKey(pos)) {
+            FADING_BREAKS.put(
+                pos.immutable(),
+                new FadingBreak(pos.immutable(), (shape == null || shape.isEmpty()) ? Shapes.block() : shape, now)
+            );
+        }
+    }
+
+    /**
+     * Submits translucent 3D fill cuboids for active and recently-broken blocks via Gizmos (normal depth-tested mode).
      * Outlines are submitted separately via {@link #submitOutlines} using {@link RenderTypes#linesDepthBias()}.
      */
     public static void collectGizmos(Minecraft mc) {
         if (ClearTagsConfig.get().breakIndicatorThroughWalls) return;
         List<ActiveBreak> breaks = collectActiveBreaks(mc);
-        if (breaks.isEmpty()) return;
+        List<FadingSample> fades = collectActiveFades(mc, breaks);
+        if (breaks.isEmpty() && fades.isEmpty()) return;
 
         for (ActiveBreak entry : breaks) {
             BlockPos pos = entry.pos();
@@ -65,6 +98,16 @@ public final class BreakIndicatorRenderer {
                 }
             }
         }
+
+        int brokenRgb = computeProgressRgb(1.0f);
+        for (FadingSample fade : fades) {
+            int fillAlpha = Math.round(0x78 * fade.alpha());
+            if (fillAlpha <= 1) continue;
+            GizmoStyle fillStyle = GizmoStyle.fill((fillAlpha << 24) | brokenRgb);
+            for (AABB subBox : fade.shape().toAabbs()) {
+                Gizmos.cuboid(subBox.move(fade.pos()).inflate(0.002), fillStyle);
+            }
+        }
     }
 
     /**
@@ -80,7 +123,8 @@ public final class BreakIndicatorRenderer {
         if (ClearTagsConfig.get().breakIndicatorThroughWalls) return;
         if (levelRenderState == null || levelRenderState.cameraRenderState == null) return;
         List<ActiveBreak> breaks = collectActiveBreaks(mc);
-        if (breaks.isEmpty()) return;
+        List<FadingSample> fades = collectActiveFades(mc, breaks);
+        if (breaks.isEmpty() && fades.isEmpty()) return;
 
         Vec3 camPos = levelRenderState.cameraRenderState.pos;
         for (ActiveBreak entry : breaks) {
@@ -108,6 +152,26 @@ public final class BreakIndicatorRenderer {
             );
             poseStack.popPose();
         }
+
+        int brokenRgb = computeProgressRgb(1.0f);
+        for (FadingSample fade : fades) {
+            int strokeAlpha = Math.round(OUTLINE_ALPHA * fade.alpha());
+            if (strokeAlpha <= 2) continue;
+            int strokeColor = (strokeAlpha << 24) | brokenRgb;
+            BlockPos pos = fade.pos();
+
+            poseStack.pushPose();
+            poseStack.translate(pos.getX() - camPos.x, pos.getY() - camPos.y, pos.getZ() - camPos.z);
+            submitNodeCollector.submitShapeOutline(
+                poseStack,
+                fade.shape(),
+                RenderTypes.linesDepthBias(),
+                strokeColor,
+                OUTLINE_WIDTH,
+                false
+            );
+            poseStack.popPose();
+        }
     }
 
     /**
@@ -122,7 +186,8 @@ public final class BreakIndicatorRenderer {
     ) {
         if (!ClearTagsConfig.get().breakIndicatorThroughWalls) return;
         List<ActiveBreak> breaks = collectActiveBreaks(mc);
-        if (breaks.isEmpty()) return;
+        List<FadingSample> fades = collectActiveFades(mc, breaks);
+        if (breaks.isEmpty() && fades.isEmpty()) return;
 
         GuiRenderState guiRenderState = ((GuiGraphicsExtractorAccessor) graphics).cleartags$getGuiRenderState();
         if (guiRenderState == null) return;
@@ -130,6 +195,9 @@ public final class BreakIndicatorRenderer {
         Vec3 camPos = camera.position();
         if (breaks.size() > 1) {
             breaks.sort(Comparator.comparingDouble(b -> -camPos.distanceToSqr(Vec3.atCenterOf(b.pos()))));
+        }
+        if (fades.size() > 1) {
+            fades.sort(Comparator.comparingDouble(f -> -camPos.distanceToSqr(Vec3.atCenterOf(f.pos()))));
         }
 
         int guiW = graphics.guiWidth();
@@ -162,6 +230,23 @@ public final class BreakIndicatorRenderer {
                         strokeColor, fillColor
                     );
                 }
+            }
+        }
+
+        int brokenRgb = computeProgressRgb(1.0f);
+        for (FadingSample fade : fades) {
+            int strokeAlpha = Math.round(OUTLINE_ALPHA * fade.alpha());
+            int fillAlpha = Math.round(0x5A * fade.alpha());
+            if (strokeAlpha <= 2 && fillAlpha <= 1) continue;
+            int strokeColor = (strokeAlpha << 24) | brokenRgb;
+            int fillColor = (fillAlpha << 24) | brokenRgb;
+
+            for (AABB subBox : fade.shape().toAabbs()) {
+                ItemEspRenderer.drawProjectedBox(
+                    guiRenderState, subBox.move(fade.pos()).inflate(0.002), camPos, viewProj,
+                    guiW, guiH, pxPerGuiX, pxPerGuiY, HUD_HALF_LINE_WIDTH_PX,
+                    strokeColor, fillColor
+                );
             }
         }
     }
@@ -203,6 +288,8 @@ public final class BreakIndicatorRenderer {
 
         // 2. Other players' breaking progress (0..9 stage from server packets)
         if (mode == BreakIndicatorMode.ONLY_OTHERS || mode == BreakIndicatorMode.ALL) {
+            syncTrackedLevel(mc.level);
+            Map<BlockPos, VoxelShape> currentOthers = new HashMap<>();
             Int2ObjectMap<BlockDestructionProgress> map = ((ClientLevelAccessor) mc.level).cleartags$getDestroyingBlocks();
             if (map != null && !map.isEmpty()) {
                 int selfEntityId = mc.player.getId();
@@ -217,12 +304,93 @@ public final class BreakIndicatorRenderer {
                     if (stage < 0 || stage > 9) continue;
 
                     float progress = (stage + 1) / 10.0f;
-                    result.add(new ActiveBreak(pos, progress));
+                    BlockPos imm = pos.immutable();
+                    result.add(new ActiveBreak(imm, progress));
+
+                    BlockState st = mc.level.getBlockState(imm);
+                    if (!st.isAir()) {
+                        VoxelShape sh = st.getShape(mc.level, imm);
+                        currentOthers.put(imm, sh.isEmpty() ? Shapes.block() : sh);
+                    }
                 }
             }
+
+            // Detect other players' blocks that finished breaking (disappeared from map and turned to air)
+            if (!LAST_OTHER_BREAKS.isEmpty()) {
+                long now = System.nanoTime();
+                for (Map.Entry<BlockPos, VoxelShape> prev : LAST_OTHER_BREAKS.entrySet()) {
+                    BlockPos prevPos = prev.getKey();
+                    if (!currentOthers.containsKey(prevPos) && mc.level.getBlockState(prevPos).isAir()) {
+                        if (FADING_BREAKS.size() < MAX_FADING_ENTRIES || FADING_BREAKS.containsKey(prevPos)) {
+                            FADING_BREAKS.put(prevPos, new FadingBreak(prevPos, prev.getValue(), now));
+                        }
+                    }
+                }
+            }
+            LAST_OTHER_BREAKS.clear();
+            LAST_OTHER_BREAKS.putAll(currentOthers);
+        } else {
+            LAST_OTHER_BREAKS.clear();
         }
 
         return result;
+    }
+
+    private static List<FadingSample> collectActiveFades(Minecraft mc, List<ActiveBreak> activeBreaks) {
+        if (mc == null || mc.level == null) {
+            FADING_BREAKS.clear();
+            LAST_OTHER_BREAKS.clear();
+            trackedLevel = null;
+            return List.of();
+        }
+        BreakIndicatorMode mode = ClearTagsConfig.get().breakIndicatorMode;
+        if (mode == null || mode == BreakIndicatorMode.OFF) {
+            FADING_BREAKS.clear();
+            LAST_OTHER_BREAKS.clear();
+            return List.of();
+        }
+        syncTrackedLevel(mc.level);
+        if (FADING_BREAKS.isEmpty()) return List.of();
+
+        Set<BlockPos> activePositions = null;
+        if (!activeBreaks.isEmpty()) {
+            activePositions = new HashSet<>(activeBreaks.size());
+            for (ActiveBreak ab : activeBreaks) {
+                activePositions.add(ab.pos());
+            }
+        }
+
+        long now = System.nanoTime();
+        List<FadingSample> out = new ArrayList<>(FADING_BREAKS.size());
+        Iterator<Map.Entry<BlockPos, FadingBreak>> it = FADING_BREAKS.entrySet().iterator();
+        while (it.hasNext()) {
+            FadingBreak fb = it.next().getValue();
+            long age = now - fb.startNanos();
+            if (age >= POST_BREAK_FADE_NANOS) {
+                it.remove();
+                continue;
+            }
+            if (activePositions != null && activePositions.contains(fb.pos())) {
+                continue;
+            }
+            float alpha = 1.0f - (float) age / (float) POST_BREAK_FADE_NANOS;
+            if (alpha > 0.005f) {
+                out.add(new FadingSample(fb.pos(), fb.shape(), alpha));
+            }
+        }
+        return out;
+    }
+
+    private static void syncTrackedLevel(ClientLevel level) {
+        if (trackedLevel != level) {
+            FADING_BREAKS.clear();
+            LAST_OTHER_BREAKS.clear();
+            trackedLevel = level;
+        }
+    }
+
+    private static void pruneExpiredFades(long now) {
+        FADING_BREAKS.entrySet().removeIf(e -> now - e.getValue().startNanos() >= POST_BREAK_FADE_NANOS);
     }
 
     @Nullable
@@ -242,6 +410,10 @@ public final class BreakIndicatorRenderer {
     }
 
     private record ActiveBreak(BlockPos pos, float progress) {}
+
+    private record FadingBreak(BlockPos pos, VoxelShape shape, long startNanos) {}
+
+    private record FadingSample(BlockPos pos, VoxelShape shape, float alpha) {}
 
     /**
      * Smooth gradient: Red (0%) -> Yellow (50%) -> Green (100%).

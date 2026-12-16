@@ -5,6 +5,7 @@ import com.cleartags.client.config.ClearTagsConfig.CommandShortcut;
 import com.cleartags.client.mixin.GuiGraphicsExtractorAccessor;
 import com.cleartags.client.render.ItemEspRenderer;
 import com.cleartags.client.render.ProjectedQuadRenderState;
+import com.cleartags.client.util.TabFriendsHelper;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
@@ -390,6 +391,17 @@ public class RadialShortcutScreen extends Screen {
             CommandShortcut target = activeShortcuts.get(hoveredSlice);
             stopMoving = target.stopMovingAfterCommand;
             CommandShortcutScreen.executeShortcut(mc, target);
+            String displayName = (target.label != null && !target.label.isBlank())
+                ? target.label.trim()
+                : target.command.trim();
+            if (mc.gui != null && mc.gui.hud != null) {
+                Component feedback = TabFriendsHelper.chromaText("[ClearTags]")
+                    .append(Component.literal(" Used Command ")
+                        .withStyle(style -> style.withColor(0x55FFFF)))
+                    .append(Component.literal("\"" + displayName + "\"")
+                        .withStyle(style -> style.withColor(0xE07B1A)));
+                mc.gui.hud.getChat().addClientSystemMessage(feedback);
+            }
         } else {
             mc.gui.setScreen(null);
         }

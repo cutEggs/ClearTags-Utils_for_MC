@@ -2,6 +2,7 @@ package com.cleartags.client.mixin;
 
 import com.cleartags.client.render.BreakIndicatorRenderer;
 import com.cleartags.client.render.ItemEspRenderer;
+import com.cleartags.client.render.ParticleBlockEspRenderer;
 import com.cleartags.client.render.PlayerEspRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
@@ -48,6 +49,7 @@ public abstract class LevelRendererMixin {
     ) {
         Minecraft mc = Minecraft.getInstance();
         BreakIndicatorRenderer.submitOutlines(mc, poseStack, submitNodeCollector, levelRenderState);
+        ParticleBlockEspRenderer.submitOutlines(mc, poseStack, submitNodeCollector, levelRenderState);
 
         BlockOutlineRenderState outline = levelRenderState.blockOutlineRenderState;
         if (outline != null && BreakIndicatorRenderer.shouldHideVanillaOutline(mc, outline.pos())) {
@@ -60,6 +62,7 @@ public abstract class LevelRendererMixin {
         try (Gizmos.TemporaryCollection ignored = this.collectPerFrameRenderThreadGizmos()) {
             Minecraft mc = Minecraft.getInstance();
             BreakIndicatorRenderer.collectGizmos(mc);
+            ParticleBlockEspRenderer.collectGizmos(mc);
             ItemEspRenderer.collectGizmos(mc);
         }
     }
