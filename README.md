@@ -20,35 +20,29 @@
 
 ## Features
 
-All settings live in a native 4-tab GUI (`K`) with zero external UI dependencies.
+All options are configured via a native 4-tab GUI (`K`) with zero external UI dependencies.
 
 ### Nametags
-- **2D Projected Nametags** — Crisp HUD nametags across full entity tracking range, replacing vanilla player tags cleanly.
-- **Equipment & Enchants** — Fixed 6-slot gear display (`offhand / armor / main`) with durability bars and compact enchant abbreviations (`P4`, `S5`, `M`, etc.).
-- **Player Info** — Toggleable gamemode tag, ping, and dynamic color-graded HP (with absorption).
-- **Smart Scaling** — GUI-scale normalized & FOV-compensated auto-scaling with independent near/far sliders (`15%–300%`).
-- **Status Awareness** — AntiBot NPC filtering, self-nametag support in Freecam / F5, and muted gray / gray-blue tinting for invisible players.
+- **2D Nametags** — Full-range HUD projection with auto-scaling (`15%–300%`), AntiBot, and Freecam/F5 self-tag support.
+- **Gear & Stats** — 6-slot equipment with enchant tags, gamemode, ping, and color-graded HP.
+- **Status Tints** — Light-blue for friends; muted gray / gray-blue for invisible players.
 
 ### Visuals
-- **Player ESP** — 5 modes (`Skeleton`, `Hitbox`, `Hitbox Filled`, `Outline`, `Outline Filled`) with wall-piercing rendering, friend highlighting, and invisible player tinting.
-- **Tracers** — Smooth distance-gradient tracers (`Red → Yellow → Green`) plus optional light-blue Friend Tracers.
-- **SelfShader** — Custom outline / outline+fill shader for first-person hands and held items.
-- **Gamma** — Live brightness slider from vanilla `Default` up to `1500%` fullbright without touching `options.txt`.
-- **Dropped Item ESP** — Hitbox or custom silhouette outline/fill (`1px–4px`), vivid item-sampled colors, and optional name/count labels.
-- **Break Indicator** — Red→Yellow→Green mining progress (`Only Others / Only Self / All`), optional through-walls HUD mode, and a `0.2s` post-break fade-out.
+- **Player ESP & Tracers** — `Skeleton`, `Hitbox`, `Hitbox Filled`, `Outline`, `Outline Filled`, plus distance-gradient & friend tracers.
+- **SelfShader & Gamma** — First-person hand/item outline+fill shader and live fullbright slider (`Default–1500%`).
+- **Dropped Item ESP** — Hitbox or silhouette outline/fill (`1px–4px`), item-sampled colors, and optional name labels.
+- **Break Indicator** — Red→Green mining progress, optional through-walls view, and `0.2s` post-break fade-out.
 
 ### Social & Utilities
-- **Friends System** — Middle-Click Friend (`MCF`), paginated Friend List editor, light-blue nametags/ESP, and Tab list highlighting (light-blue friends + animated Chroma self).
-- **Chat Tools** — Chat Reminder (self-ID highlight + bell ding on mentions/whispers), `Alt + Click` copy message, and Infinite Chat (`100,000` lines).
-- **F2 Auto-Copy** — Automatically copies screenshots to your system clipboard.
-- **Command Shortcuts & Radial Wheel** — 12-slot customizable shortcut grid (`G`) and sleek sector radial wheel (`X`, full movement kept while open) with per-slot stop-move protection and animated Chroma `[ClearTags]` chat feedback.
-- **Discord Rich Presence** — Built-in pure-Java Windows RPC showing server/world status, player & dimension, auto server icon, play timer, and customizable App settings.
+- **Friends & Tab** — Middle-Click Friend (`MCF`), Friend List UI, and Tab list highlighting (light-blue friends + Chroma self).
+- **Chat & Screenshots** — Chat mention/whisper reminder, `Alt + Click` copy, Infinite Chat, and F2 auto-copy to clipboard.
+- **Command Shortcuts** — 12-slot grid (`G`) and sector radial wheel (`X`) with stop-move protection and Chroma chat feedback.
+- **Discord RPC** — Built-in pure-Java Windows Rich Presence with auto server icon, dimension, and play timer.
 
 ### QoLs
-- **Tool & Crop Protections** — Zero-packet client-side guards against breaking immature crops, hoe-breaking farmland, hoe-tilling, shovel-flattening, axe-stripping logs, axe-scraping/dewaxing copper, and axe-breaking melon/pumpkin stems (plus stem farmland). Hold `Shift` to bypass.
-- **Fish Reminder** — Bobber-synced bite alert (bell ding + floating indicator above the hook).
-- **Auto Sprint** — Smooth automatic sprint toggle (Freecam-friendly without camera sprint dust).
-- **Particle Block ESP** — Highlights particle-emitting blocks (including server fertilizer farmland, custom ores, and ceiling water/lava drips) with color blending, `2s` fade-out, visual particle/block guide, and an `All / Client / Server` wildcard blacklist.
+- **Zero-Packet Guards** — Protects immature crops, farmland, melon/pumpkin stems, logs, grass paths, and copper (`Shift` to bypass).
+- **Fish Reminder & Auto Sprint** — Bobber-synced bite alert and Freecam-safe auto sprint.
+- **Particle Block ESP** — Highlights particle blocks (fertilized farmland, custom ores, ceiling drips) with an `All / Client / Server` blacklist.
 
 ---
 
