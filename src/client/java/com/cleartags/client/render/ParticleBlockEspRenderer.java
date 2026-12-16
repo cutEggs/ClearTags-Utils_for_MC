@@ -68,8 +68,14 @@ public final class ParticleBlockEspRenderer {
         ParticleTypes.ITEM_COBWEB,
         ParticleTypes.ITEM_SNOWBALL,
         ParticleTypes.EGG_CRACK,
-        // Fishing & open lava surface popping sparks
+        // Fishing, rain, water splashes, bubbles, & open lava surface popping sparks
         ParticleTypes.FISHING,
+        ParticleTypes.RAIN,
+        ParticleTypes.SPLASH,
+        ParticleTypes.BUBBLE,
+        ParticleTypes.BUBBLE_POP,
+        ParticleTypes.BUBBLE_COLUMN_UP,
+        ParticleTypes.CURRENT_DOWN,
         ParticleTypes.LAVA,
         // Combat hit splashes, explosions, mob deaths/reactions
         ParticleTypes.DAMAGE_INDICATOR,
@@ -108,13 +114,7 @@ public final class ParticleBlockEspRenderer {
     private static final Set<ParticleType<?>> CLIENT_ONLY_IGNORED_PARTICLES = Set.of(
         ParticleTypes.BLOCK,
         ParticleTypes.FALLING_DUST,
-        ParticleTypes.RAIN,
-        ParticleTypes.SPLASH,
         ParticleTypes.UNDERWATER,
-        ParticleTypes.BUBBLE,
-        ParticleTypes.BUBBLE_POP,
-        ParticleTypes.BUBBLE_COLUMN_UP,
-        ParticleTypes.CURRENT_DOWN,
         ParticleTypes.DOLPHIN,
         ParticleTypes.NAUTILUS,
         ParticleTypes.SQUID_INK,
@@ -162,7 +162,6 @@ public final class ParticleBlockEspRenderer {
         ParticleTypes.EFFECT,
         ParticleTypes.INSTANT_EFFECT,
         ParticleTypes.TOTEM_OF_UNDYING,
-        ParticleTypes.SPLASH,
         ParticleTypes.HEART,
         ParticleTypes.ANGRY_VILLAGER,
         ParticleTypes.POOF,
