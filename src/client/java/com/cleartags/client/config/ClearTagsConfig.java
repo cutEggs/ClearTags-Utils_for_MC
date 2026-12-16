@@ -23,7 +23,7 @@ public final class ClearTagsConfig {
     public static final float MIN_GAMMA = 0.0f;  // 0% = Default (vanilla brightness)
     public static final float MAX_GAMMA = 15.0f; // 1500% = Fullbright
     public static final String DEFAULT_DISCORD_RPC_CLIENT_ID = "1582695390497742890";
-    private static final int CURRENT_CONFIG_VERSION = 6;
+    private static final int CURRENT_CONFIG_VERSION = 7;
 
     private static final Logger LOGGER = LoggerFactory.getLogger("cleartags");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -331,6 +331,15 @@ public final class ClearTagsConfig {
                 changed = true;
             }
         }
+        if (configVersion < 7) {
+            ensureParticleBlacklistInitialized();
+            for (String def : createDefaultParticleExclusions()) {
+                if (!hasParticleBlacklistEntry(def)) {
+                    particleBlockBlacklist.add(def);
+                    changed = true;
+                }
+            }
+        }
         if (configVersion < CURRENT_CONFIG_VERSION) {
             configVersion = CURRENT_CONFIG_VERSION;
             changed = true;
@@ -347,8 +356,65 @@ public final class ClearTagsConfig {
         return changed;
     }
 
+    public static List<String> createDefaultParticleExclusions() {
+        List<String> list = new ArrayList<>();
+        // All-scope noise: block break/marker, items, rain/splash/bubbles/fishing, combat/explosions, ambient leaves/campfire
+        list.add("particle:block_crumble");
+        list.add("particle:block_marker");
+        list.add("particle:dust_pillar");
+        list.add("particle:dust_plume");
+        list.add("particle:*item*");
+        list.add("particle:egg_crack");
+        list.add("particle:*bubble*");
+        list.add("particle:rain");
+        list.add("particle:splash");
+        list.add("particle:fishing");
+        list.add("particle:current_down");
+        list.add("particle:lava");
+        list.add("particle:*explosion*");
+        list.add("particle:gust_emitter_*");
+        list.add("particle:damage_indicator");
+        list.add("particle:sweep_attack");
+        list.add("particle:sonic_boom");
+        list.add("particle:*leaves");
+        list.add("particle:campfire_*");
+        list.add("particle:crimson_spore");
+        list.add("particle:warped_spore");
+        list.add("particle:sneeze");
+        list.add("particle:spit");
+        list.add("particle:elder_guardian");
+        list.add("particle:infested");
+        list.add("particle:*_omen");
+        list.add("particle:*_mob_growth");
+        // Client-only noise (still allowed when sent by server plugins!)
+        list.add("client:particle:block");
+        list.add("client:particle:falling_*");
+        list.add("client:particle:landing_*");
+        list.add("client:particle:underwater");
+        list.add("client:particle:dolphin");
+        list.add("client:particle:nautilus");
+        list.add("client:particle:*squid_ink");
+        list.add("client:particle:crit");
+        list.add("client:particle:enchanted_hit");
+        list.add("client:particle:*effect");
+        list.add("client:particle:totem_of_undying");
+        list.add("client:particle:heart");
+        list.add("client:particle:angry_villager");
+        list.add("client:particle:poof");
+        list.add("client:particle:cloud");
+        list.add("client:particle:*gust");
+        list.add("client:particle:firework");
+        list.add("client:particle:flash");
+        list.add("client:particle:snowflake");
+        list.add("client:particle:firefly");
+        list.add("client:particle:spore_blossom_air");
+        list.add("client:particle:ominous_spawning");
+        return list;
+    }
+
     public static List<String> createDefaultParticleBlacklist() {
         List<String> defaults = new ArrayList<>();
+        // Default block exclusions
         defaults.add("beehive");
         defaults.add("bee_nest");
         defaults.add("mycelium");
@@ -362,6 +428,8 @@ public final class ClearTagsConfig {
         defaults.add("redstone_ore");
         defaults.add("deepslate_redstone_ore");
         defaults.add("end_rod");
+        // Default particle exclusions (fully editable & customizable!)
+        defaults.addAll(createDefaultParticleExclusions());
         return defaults;
     }
 

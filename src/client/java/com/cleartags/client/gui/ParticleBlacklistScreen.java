@@ -12,7 +12,9 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class ParticleBlacklistScreen extends Screen {
     private static final int ITEMS_PER_PAGE = 5;
@@ -24,85 +26,90 @@ public class ParticleBlacklistScreen extends Screen {
     @Nullable
     private final Screen parent;
     private int page = 0;
+    private String searchQuery = "";
 
+    private List<String> filteredEntries = List.of();
     private EditBox inputBox;
+    private Button actionBtn; // Shows "List" when empty, switches to "Add" when typing!
+    private final Button[] scopeButtons = new Button[ITEMS_PER_PAGE];
+    private final Button[] deleteButtons = new Button[ITEMS_PER_PAGE];
+    private Button prevBtn;
+    private Button nextBtn;
+
     private int panelLeft;
     private int listTop;
     private int panelW;
     private int footerHintY;
 
     public ParticleBlacklistScreen(@Nullable Screen parent) {
-        this(parent, 0);
+        this(parent, 0, "");
     }
 
-    private ParticleBlacklistScreen(@Nullable Screen parent, int page) {
+    private ParticleBlacklistScreen(@Nullable Screen parent, int page, String searchQuery) {
         super(Component.translatable("screen.cleartags.particle_blacklist.title"));
         this.parent = parent;
         this.page = Math.max(0, page);
+        this.searchQuery = searchQuery != null ? searchQuery : "";
     }
 
     @Override
     protected void init() {
-        List<String> entries = ClearTagsConfig.get().particleBlockBlacklist;
-        int totalPages = Math.max(1, (entries.size() + ITEMS_PER_PAGE - 1) / ITEMS_PER_PAGE);
-        if (this.page >= totalPages) {
-            this.page = totalPages - 1;
-        }
-
         this.panelW = 312;
         this.panelLeft = (this.width - this.panelW) / 2;
-        int topY = Math.max(34, (this.height - 214) / 2);
+        int topY = Math.max(30, (this.height - 220) / 2);
 
-        // Input box + Add button + Reset Defaults button
+        // Top bar: Search/Add input box + dynamic List/Add button + Reset Defaults button
         int resetW = 64;
-        int addBtnW = 48;
-        int inputW = this.panelW - addBtnW - resetW - 10;
+        int actionBtnW = 48;
+        int inputW = this.panelW - actionBtnW - resetW - 10;
         this.inputBox = new EditBox(
             this.font, panelLeft, topY, inputW, 20,
             Component.translatable("field.cleartags.particle_blacklist_id")
         );
         this.inputBox.setMaxLength(64);
         this.inputBox.setHint(Component.translatable("hint.cleartags.particle_blacklist_input"));
+        this.inputBox.setValue(this.searchQuery);
+        this.inputBox.setResponder(this::onQueryChanged);
         this.addRenderableWidget(this.inputBox);
+        this.setInitialFocus(this.inputBox);
 
-        this.addRenderableWidget(
-            Button.builder(Component.translatable("button.cleartags.add"), btn -> addEntryFromInput())
-                .bounds(panelLeft + inputW + 5, topY, addBtnW, 20)
+        this.actionBtn = this.addRenderableWidget(
+            Button.builder(Component.empty(), btn -> onActionButtonPressed())
+                .bounds(panelLeft + inputW + 5, topY, actionBtnW, 20)
                 .build()
         );
 
         this.addRenderableWidget(
             Button.builder(Component.translatable("button.cleartags.reset_defaults"), btn -> {
                 ClearTagsConfig.get().resetParticleBlacklist();
-                reopenAtPage(0);
-            }).bounds(panelLeft + inputW + addBtnW + 10, topY, resetW, 20).build()
+                this.searchQuery = "";
+                if (this.inputBox != null) {
+                    this.inputBox.setValue("");
+                }
+                rebuildFilteredList(true);
+            }).bounds(panelLeft + inputW + actionBtnW + 10, topY, resetW, 20).build()
         );
 
-        // Blacklist rows (with All/Client/Server scope toggle + Delete button on each row)
+        // 5 reusable rows (All/Client/Server scope button + Delete button)
         this.listTop = topY + 28;
         int rowStep = 24;
-        int startIndex = this.page * ITEMS_PER_PAGE;
-        int endIndex = Math.min(entries.size(), startIndex + ITEMS_PER_PAGE);
         int delX = panelLeft + panelW - DEL_BTN_W;
         int scopeX = delX - BTN_GAP - SCOPE_BTN_W;
 
-        for (int i = startIndex; i < endIndex; i++) {
-            String rawEntry = entries.get(i);
-            BlacklistScope scope = ClearTagsConfig.parseBlacklistScope(rawEntry);
-            int rowY = this.listTop + (i - startIndex) * rowStep;
+        for (int i = 0; i < ITEMS_PER_PAGE; i++) {
+            final int slot = i;
+            int rowY = this.listTop + i * rowStep;
 
-            this.addRenderableWidget(
-                Button.builder(formatScopeLabel(scope), btn -> {
-                    ClearTagsConfig.get().cycleParticleBlacklistScope(rawEntry);
-                    reopenAtPage(this.page);
-                }).bounds(scopeX, rowY, SCOPE_BTN_W, 20).build()
+            this.scopeButtons[i] = this.addRenderableWidget(
+                Button.builder(Component.empty(), btn -> cycleRowScope(slot))
+                    .bounds(scopeX, rowY, SCOPE_BTN_W, 20)
+                    .build()
             );
 
-            this.addRenderableWidget(
-                Button.builder(Component.translatable("button.cleartags.clear_slot"), btn -> {
-                    ClearTagsConfig.get().removeParticleBlacklistEntry(rawEntry);
-                    reopenAtPage(this.page);
-                }).bounds(delX, rowY, DEL_BTN_W, 20).build()
+            this.deleteButtons[i] = this.addRenderableWidget(
+                Button.builder(Component.translatable("button.cleartags.clear_slot"), btn -> deleteRow(slot))
+                    .bounds(delX, rowY, DEL_BTN_W, 20)
+                    .build()
             );
         }
 
@@ -111,12 +118,11 @@ public class ParticleBlacklistScreen extends Screen {
         int navW = 76;
         int doneW = 112;
 
-        Button prevBtn = this.addRenderableWidget(
-            Button.builder(Component.translatable("button.cleartags.prev_page"), btn -> reopenAtPage(this.page - 1))
+        this.prevBtn = this.addRenderableWidget(
+            Button.builder(Component.translatable("button.cleartags.prev_page"), btn -> setPage(this.page - 1))
                 .bounds(panelLeft, footerY, navW, 20)
                 .build()
         );
-        prevBtn.active = this.page > 0;
 
         this.addRenderableWidget(
             Button.builder(CommonComponents.GUI_DONE, btn -> this.onClose())
@@ -124,13 +130,112 @@ public class ParticleBlacklistScreen extends Screen {
                 .build()
         );
 
-        Button nextBtn = this.addRenderableWidget(
-            Button.builder(Component.translatable("button.cleartags.next_page"), btn -> reopenAtPage(this.page + 1))
+        this.nextBtn = this.addRenderableWidget(
+            Button.builder(Component.translatable("button.cleartags.next_page"), btn -> setPage(this.page + 1))
                 .bounds(panelLeft + panelW - navW, footerY, navW, 20)
                 .build()
         );
-        nextBtn.active = this.page < totalPages - 1;
         this.footerHintY = footerY + 26;
+
+        rebuildFilteredList(false);
+    }
+
+    private void onQueryChanged(String newText) {
+        this.searchQuery = newText != null ? newText : "";
+        rebuildFilteredList(true);
+    }
+
+    private void onActionButtonPressed() {
+        String raw = this.searchQuery.trim();
+        if (raw.isEmpty()) {
+            if (this.minecraft != null) {
+                this.minecraft.gui.setScreen(new ParticlePickerScreen(this));
+            }
+            return;
+        }
+        ClearTagsConfig.get().addParticleBlacklistEntry(raw);
+        rebuildFilteredList(false);
+    }
+
+    private void cycleRowScope(int slot) {
+        int idx = this.page * ITEMS_PER_PAGE + slot;
+        if (idx < 0 || idx >= filteredEntries.size()) return;
+        ClearTagsConfig.get().cycleParticleBlacklistScope(filteredEntries.get(idx));
+        rebuildFilteredList(false);
+    }
+
+    private void deleteRow(int slot) {
+        int idx = this.page * ITEMS_PER_PAGE + slot;
+        if (idx < 0 || idx >= filteredEntries.size()) return;
+        ClearTagsConfig.get().removeParticleBlacklistEntry(filteredEntries.get(idx));
+        rebuildFilteredList(false);
+    }
+
+    private void setPage(int targetPage) {
+        int totalPages = getTotalPages();
+        this.page = Math.max(0, Math.min(totalPages - 1, targetPage));
+        syncWidgets();
+    }
+
+    private int getTotalPages() {
+        return Math.max(1, (filteredEntries.size() + ITEMS_PER_PAGE - 1) / ITEMS_PER_PAGE);
+    }
+
+    private void rebuildFilteredList(boolean resetPage) {
+        List<String> all = ClearTagsConfig.get().particleBlockBlacklist;
+        String q = this.searchQuery.trim().toLowerCase(Locale.ROOT);
+        if (q.isEmpty()) {
+            this.filteredEntries = new ArrayList<>(all);
+        } else {
+            List<String> matches = new ArrayList<>();
+            for (String raw : all) {
+                String clean = ClearTagsConfig.stripBlacklistScope(raw);
+                String scopeName = ClearTagsConfig.parseBlacklistScope(raw).name().toLowerCase(Locale.ROOT);
+                if (clean.contains(q) || raw.toLowerCase(Locale.ROOT).contains(q) || scopeName.equals(q)) {
+                    matches.add(raw);
+                }
+            }
+            this.filteredEntries = matches;
+        }
+
+        if (resetPage) {
+            this.page = 0;
+        } else {
+            this.page = Math.max(0, Math.min(getTotalPages() - 1, this.page));
+        }
+        syncWidgets();
+    }
+
+    private void syncWidgets() {
+        if (this.actionBtn != null) {
+            boolean hasQuery = !this.searchQuery.trim().isEmpty();
+            this.actionBtn.setMessage(Component.translatable(
+                hasQuery ? "button.cleartags.add" : "button.cleartags.list"
+            ));
+        }
+
+        int totalPages = getTotalPages();
+        int startIndex = this.page * ITEMS_PER_PAGE;
+
+        for (int i = 0; i < ITEMS_PER_PAGE; i++) {
+            int idx = startIndex + i;
+            boolean hasItem = idx < filteredEntries.size();
+            if (scopeButtons[i] != null) {
+                scopeButtons[i].visible = hasItem;
+                scopeButtons[i].active = hasItem;
+                if (hasItem) {
+                    BlacklistScope scope = ClearTagsConfig.parseBlacklistScope(filteredEntries.get(idx));
+                    scopeButtons[i].setMessage(formatScopeLabel(scope));
+                }
+            }
+            if (deleteButtons[i] != null) {
+                deleteButtons[i].visible = hasItem;
+                deleteButtons[i].active = hasItem;
+            }
+        }
+
+        if (prevBtn != null) prevBtn.active = this.page > 0;
+        if (nextBtn != null) nextBtn.active = this.page < totalPages - 1;
     }
 
     private static Component formatScopeLabel(BlacklistScope scope) {
@@ -141,63 +246,64 @@ public class ParticleBlacklistScreen extends Screen {
         };
     }
 
-    private void addEntryFromInput() {
-        String raw = this.inputBox.getValue().trim();
-        if (raw.isEmpty()) {
-            if (this.minecraft != null) {
-                this.minecraft.gui.setScreen(new ParticlePickerScreen(this));
-            }
-            return;
-        }
-        ClearTagsConfig.get().addParticleBlacklistEntry(raw);
-        reopenAtPage(this.page);
-    }
-
     public ParticleBlacklistScreen createRefreshed() {
-        return new ParticleBlacklistScreen(this.parent, this.page);
-    }
-
-    private void reopenAtPage(int targetPage) {
-        if (this.minecraft != null) {
-            this.minecraft.gui.setScreen(new ParticleBlacklistScreen(this.parent, targetPage));
-        }
+        return new ParticleBlacklistScreen(this.parent, this.page, this.searchQuery);
     }
 
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (this.inputBox != null && this.inputBox.isFocused()) {
             if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
-                addEntryFromInput();
-                return true;
+                if (!this.searchQuery.trim().isEmpty()) {
+                    onActionButtonPressed();
+                    return true;
+                }
             }
         }
         return super.keyPressed(event);
     }
 
     @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        int totalPages = getTotalPages();
+        if (scrollY < 0 && this.page < totalPages - 1) {
+            setPage(this.page + 1);
+            return true;
+        }
+        if (scrollY > 0 && this.page > 0) {
+            setPage(this.page - 1);
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
-        List<String> entries = ClearTagsConfig.get().particleBlockBlacklist;
-        int totalPages = Math.max(1, (entries.size() + ITEMS_PER_PAGE - 1) / ITEMS_PER_PAGE);
+        List<String> allEntries = ClearTagsConfig.get().particleBlockBlacklist;
+        int totalPages = getTotalPages();
 
         Component header = Component.translatable(
             "screen.cleartags.particle_blacklist.header",
-            entries.size(),
+            allEntries.size(),
             this.page + 1,
             totalPages
         );
-        graphics.centeredText(this.font, header, this.width / 2, 14, 0xFFFFFFFF);
+        graphics.centeredText(this.font, header, this.width / 2, 12, 0xFFFFFFFF);
 
         int rowStep = 24;
         int listH = ITEMS_PER_PAGE * rowStep - 4;
 
-        if (entries.isEmpty()) {
+        if (filteredEntries.isEmpty()) {
             graphics.fill(panelLeft, listTop, panelLeft + panelW, listTop + listH, 0x66101014);
             graphics.outline(panelLeft, listTop, panelW, listH, 0x55888899);
+            Component emptyMsg = allEntries.isEmpty()
+                ? Component.translatable("hint.cleartags.particle_blacklist_empty")
+                : Component.translatable("hint.cleartags.particle_blacklist_no_match");
             graphics.centeredText(
                 this.font,
-                Component.translatable("hint.cleartags.particle_blacklist_empty"),
+                emptyMsg,
                 this.width / 2,
                 listTop + listH / 2 - 4,
                 0xFFAAAAAA
@@ -213,11 +319,11 @@ public class ParticleBlacklistScreen extends Screen {
         }
 
         int startIndex = this.page * ITEMS_PER_PAGE;
-        int endIndex = Math.min(entries.size(), startIndex + ITEMS_PER_PAGE);
+        int endIndex = Math.min(filteredEntries.size(), startIndex + ITEMS_PER_PAGE);
         int nameBoxW = panelW - SCOPE_BTN_W - DEL_BTN_W - BTN_GAP * 2;
 
         for (int i = startIndex; i < endIndex; i++) {
-            String rawEntry = entries.get(i);
+            String rawEntry = filteredEntries.get(i);
             String displayPattern = ClearTagsConfig.stripBlacklistScope(rawEntry);
             BlacklistScope scope = ClearTagsConfig.parseBlacklistScope(rawEntry);
             int rowY = this.listTop + (i - startIndex) * rowStep;

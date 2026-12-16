@@ -54,103 +54,6 @@ public final class ParticleBlockEspRenderer {
     private static final int MAX_FILL_ALPHA = 0x44;
 
     /**
-     * Everyday action, combat, mob, and explosion particles ignored for both client and server sources.
-     */
-    private static final Set<ParticleType<?>> ALWAYS_IGNORED_PARTICLES = Set.of(
-        // Block breaking / marker / mace dust pillars
-        ParticleTypes.BLOCK_CRUMBLE,
-        ParticleTypes.BLOCK_MARKER,
-        ParticleTypes.DUST_PILLAR,
-        ParticleTypes.DUST_PLUME,
-        // Eating, item breaking, thrown projectiles
-        ParticleTypes.ITEM,
-        ParticleTypes.ITEM_SLIME,
-        ParticleTypes.ITEM_COBWEB,
-        ParticleTypes.ITEM_SNOWBALL,
-        ParticleTypes.EGG_CRACK,
-        // Fishing, rain, water splashes, bubbles, & open lava surface popping sparks
-        ParticleTypes.FISHING,
-        ParticleTypes.RAIN,
-        ParticleTypes.SPLASH,
-        ParticleTypes.BUBBLE,
-        ParticleTypes.BUBBLE_POP,
-        ParticleTypes.BUBBLE_COLUMN_UP,
-        ParticleTypes.CURRENT_DOWN,
-        ParticleTypes.LAVA,
-        // Combat hit splashes, explosions, mob deaths/reactions
-        ParticleTypes.DAMAGE_INDICATOR,
-        ParticleTypes.SWEEP_ATTACK,
-        ParticleTypes.EXPLOSION,
-        ParticleTypes.EXPLOSION_EMITTER,
-        ParticleTypes.GUST_EMITTER_LARGE,
-        ParticleTypes.GUST_EMITTER_SMALL,
-        ParticleTypes.SONIC_BOOM,
-        ParticleTypes.SNEEZE,
-        ParticleTypes.SPIT,
-        ParticleTypes.ELDER_GUARDIAN,
-        ParticleTypes.INFESTED,
-        ParticleTypes.RAID_OMEN,
-        ParticleTypes.TRIAL_OMEN,
-        ParticleTypes.PAUSE_MOB_GROWTH,
-        ParticleTypes.RESET_MOB_GROWTH,
-        // Ambient biome leaves & rising campfire smoke columns
-        ParticleTypes.CHERRY_LEAVES,
-        ParticleTypes.PALE_OAK_LEAVES,
-        ParticleTypes.RED_POPLAR_LEAVES,
-        ParticleTypes.ORANGE_POPLAR_LEAVES,
-        ParticleTypes.YELLOW_POPLAR_LEAVES,
-        ParticleTypes.TINTED_LEAVES,
-        ParticleTypes.CRIMSON_SPORE,
-        ParticleTypes.WARPED_SPORE,
-        ParticleTypes.CAMPFIRE_COSY_SMOKE,
-        ParticleTypes.CAMPFIRE_SIGNAL_SMOKE
-    );
-
-    /**
-     * Ignored when spawned purely client-side (walking/breaking BLOCK dust, rain, water/dolphin bubbles,
-     * falling drops, falling sand, player potion bubbles, local crits, ambient spores),
-     * but ALLOWED when sent via a server particle packet on a block (widely used by custom ore / plugin blocks!).
-     */
-    private static final Set<ParticleType<?>> CLIENT_ONLY_IGNORED_PARTICLES = Set.of(
-        ParticleTypes.BLOCK,
-        ParticleTypes.FALLING_DUST,
-        ParticleTypes.UNDERWATER,
-        ParticleTypes.DOLPHIN,
-        ParticleTypes.NAUTILUS,
-        ParticleTypes.SQUID_INK,
-        ParticleTypes.GLOW_SQUID_INK,
-        ParticleTypes.OMINOUS_SPAWNING,
-        ParticleTypes.FALLING_WATER,
-        ParticleTypes.FALLING_LAVA,
-        ParticleTypes.LANDING_LAVA,
-        ParticleTypes.FALLING_HONEY,
-        ParticleTypes.LANDING_HONEY,
-        ParticleTypes.FALLING_NECTAR,
-        ParticleTypes.FALLING_OBSIDIAN_TEAR,
-        ParticleTypes.LANDING_OBSIDIAN_TEAR,
-        ParticleTypes.FALLING_DRIPSTONE_WATER,
-        ParticleTypes.FALLING_DRIPSTONE_LAVA,
-        ParticleTypes.FALLING_SPORE_BLOSSOM,
-        ParticleTypes.CRIT,
-        ParticleTypes.ENCHANTED_HIT,
-        ParticleTypes.ENTITY_EFFECT,
-        ParticleTypes.EFFECT,
-        ParticleTypes.INSTANT_EFFECT,
-        ParticleTypes.TOTEM_OF_UNDYING,
-        ParticleTypes.HEART,
-        ParticleTypes.ANGRY_VILLAGER,
-        ParticleTypes.POOF,
-        ParticleTypes.CLOUD,
-        ParticleTypes.GUST,
-        ParticleTypes.SMALL_GUST,
-        ParticleTypes.FIREWORK,
-        ParticleTypes.FLASH,
-        ParticleTypes.SNOWFLAKE,
-        ParticleTypes.FIREFLY,
-        ParticleTypes.SPORE_BLOSSOM_AIR
-    );
-
-    /**
      * Server-sent particles that can also be spawned on living entities (combat crits, potion swirls,
      * fall-landing dust, mob hearts/poof). Ignored if packet origin falls inside a living entity's hitbox.
      */
@@ -250,22 +153,24 @@ public final class ParticleBlockEspRenderer {
         int rgb = extractParticleRgb(options);
         long now = System.nanoTime();
 
-        if (ALWAYS_IGNORED_PARTICLES.contains(type)) return;
         // Special case: server custom ores built on impossible waterlogged full blocks (e.g. double slab + waterlogged=true)
-        // emit client-side UNDERWATER particles from WaterFluid#animateTick(). Allow UNDERWATER ONLY on those full blocks!
+        // emit client-side UNDERWATER particles from WaterFluid#animateTick().
+        // Treat them under server-scope check so default "client:particle:underwater" still allows custom ores to glow,
+        // while switching particle:underwater to All disables even those!
         boolean isWaterloggedCustomOreParticle = false;
-        if (!fromServerPacket && CLIENT_ONLY_IGNORED_PARTICLES.contains(type)) {
-            if (type == ParticleTypes.UNDERWATER) {
-                BlockPos directPos = BlockPos.containing(x, y, z);
-                if (isWaterloggedCustomFullBlock(level, directPos, level.getBlockState(directPos))) {
-                    isWaterloggedCustomOreParticle = true;
-                } else {
-                    return;
-                }
-            } else {
-                return;
+        if (!fromServerPacket && type == ParticleTypes.UNDERWATER) {
+            BlockPos directPos = BlockPos.containing(x, y, z);
+            if (isWaterloggedCustomFullBlock(level, directPos, level.getBlockState(directPos))) {
+                isWaterloggedCustomOreParticle = true;
             }
         }
+
+        // All particle-type filtering is fully controlled by the user-editable Particle Blacklist!
+        boolean effectiveServerScope = fromServerPacket || isWaterloggedCustomOreParticle;
+        if (particleId != null && cfg.isParticleTypeBlacklisted(particleId.toString(), particleId.getPath(), effectiveServerScope)) {
+            return;
+        }
+
         if (fromServerPacket && ENTITY_PRONE_SERVER_PARTICLES.contains(type) && isInsideLivingEntity(level, x, y, z)) {
             return;
         }
@@ -274,7 +179,7 @@ public final class ParticleBlockEspRenderer {
             ? BlockPos.containing(x, y, z)
             : resolveTargetBlock(level, type, x, y, z, fromServerPacket);
         if (targetPos == null) {
-            // Still record nearby server particle packets into inspector so unknown custom particles stay discoverable
+            // Record nearby non-blacklisted server particles into inspector so unknown custom particles stay discoverable
             if (fromServerPacket && particleId != null && mc.player != null
                 && mc.player.distanceToSqr(x, y, z) <= 256.0) {
                 RECENT_PARTICLES.put(
@@ -303,12 +208,9 @@ public final class ParticleBlockEspRenderer {
                 particleId.getPath(),
                 new RecentParticle(particleId.getPath(), rgb, blockPath, fromServerPacket, now)
             );
-            if (cfg.isParticleTypeBlacklisted(particleId.toString(), particleId.getPath(), fromServerPacket)) {
-                return;
-            }
         }
 
-        if (blockId != null && cfg.isParticleBlockBlacklisted(blockId.toString(), blockId.getPath(), fromServerPacket)) {
+        if (blockId != null && cfg.isParticleBlockBlacklisted(blockId.toString(), blockId.getPath(), effectiveServerScope)) {
             return;
         }
 
@@ -321,7 +223,7 @@ public final class ParticleBlockEspRenderer {
 
         BlockPos immutable = targetPos.immutable();
         TrackedBlock tracked = TRACKED_BLOCKS.computeIfAbsent(immutable, k -> new TrackedBlock());
-        tracked.recordColor(rgb, fromServerPacket, now);
+        tracked.recordColor(rgb, effectiveServerScope, now);
     }
 
     private static boolean isInsideLivingEntity(ClientLevel level, double x, double y, double z) {
