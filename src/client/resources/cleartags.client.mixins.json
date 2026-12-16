@@ -8,18 +8,22 @@
 		"ChatScreenMixin",
 		"ClientLevelAccessor",
 		"EntityMixin",
+		"FirstPersonHandsAndItemsRendererMixin",
 		"FishingHookMixin",
 		"GameRendererAccessor",
+		"GameRendererMixin",
 		"GuiGraphicsExtractorAccessor",
 		"ItemFeatureRendererMixin",
 		"KeyMappingMixin",
 		"LevelRendererMixin",
+		"LightmapRenderStateExtractorMixin",
 		"MinecraftMixin",
 		"MouseHandlerMixin",
 		"MultiPlayerGameModeAccessor",
 		"MultiPlayerGameModeMixin",
 		"PlayerTabOverlayMixin",
-		"ScreenshotMixin"
+		"ScreenshotMixin",
+		"SubmitNodeCollectionMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
