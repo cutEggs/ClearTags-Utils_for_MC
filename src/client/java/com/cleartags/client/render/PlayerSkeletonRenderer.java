@@ -35,7 +35,7 @@ public final class PlayerSkeletonRenderer {
         float pxPerGuiX = (float) mc.getWindow().getWidth() / Math.max(1, guiW);
         float pxPerGuiY = (float) mc.getWindow().getHeight() / Math.max(1, guiH);
         float halfWidthPx = ItemEspRenderer.getConfiguredHalfLineWidthPx();
-        int boneColor = isFriend ? FRIEND_BONE_COLOR : BONE_COLOR;
+        int boneColor = 0xFF000000 | PlayerEspRenderer.resolvePlayerRgb(player);
 
         Vec3 base = player.getPosition(partialTick);
 

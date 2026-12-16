@@ -21,7 +21,9 @@ import java.util.List;
  */
 public final class PlayerEspRenderer {
     public static final int DEFAULT_RGB = 0xFFFFFF;
+    public static final int INVISIBLE_RGB = 0x9096A0;
     public static final int FRIEND_RGB = 0x55CCFF;
+    public static final int INVISIBLE_FRIEND_RGB = 0x5E85A3;
     private static final int BOX_OUTLINE_ALPHA = 0xFF;
     private static final int BOX_FILL_ALPHA = 0x34;
 
@@ -51,10 +53,13 @@ public final class PlayerEspRenderer {
     }
 
     public static int resolvePlayerRgb(AbstractClientPlayer player) {
-        if (player != null && ClearTagsConfig.get().isFriend(player.getName().getString())) {
-            return FRIEND_RGB;
+        if (player == null) return DEFAULT_RGB;
+        boolean isFriend = ClearTagsConfig.get().isFriend(player.getName().getString());
+        boolean invisible = player.isInvisible();
+        if (isFriend) {
+            return invisible ? INVISIBLE_FRIEND_RGB : FRIEND_RGB;
         }
-        return DEFAULT_RGB;
+        return invisible ? INVISIBLE_RGB : DEFAULT_RGB;
     }
 
     public static void renderHudPlayers(
