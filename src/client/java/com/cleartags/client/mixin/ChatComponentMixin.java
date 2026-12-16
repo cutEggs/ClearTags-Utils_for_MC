@@ -3,18 +3,24 @@ package com.cleartags.client.mixin;
 import com.cleartags.client.config.ClearTagsConfig;
 import com.cleartags.client.util.ChatCopyAccessor;
 import com.cleartags.client.util.ChatReminderHelper;
+import com.cleartags.client.util.TabFriendsHelper;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.List;
 
@@ -52,6 +58,50 @@ public abstract class ChatComponentMixin implements ChatCopyAccessor {
     )
     private int cleartags$infiniteChatLimit(int original) {
         return ClearTagsConfig.get().infiniteChat ? INFINITE_CHAT_CAP : original;
+    }
+
+    @Inject(method = "addMessageToDisplayQueue", at = @At("TAIL"))
+    private void cleartags$animateChromaPrefix(GuiMessage message, CallbackInfo ci) {
+        if (message == null || message.content() == null || this.trimmedMessages.isEmpty()) return;
+        String plain = message.content().getString();
+        if (!plain.startsWith("[ClearTags]")) return;
+
+        // Lines are prepended at index 0, so the last contiguous entry for this parent is the first line.
+        int firstLineIdx = -1;
+        for (int i = 0; i < this.trimmedMessages.size(); i++) {
+            GuiMessage.Line line = this.trimmedMessages.get(i);
+            if (line != null && line.parent() == message) {
+                firstLineIdx = i;
+            } else if (firstLineIdx >= 0) {
+                break;
+            }
+        }
+        if (firstLineIdx >= 0) {
+            GuiMessage.Line line = this.trimmedMessages.get(firstLineIdx);
+            this.trimmedMessages.set(
+                firstLineIdx,
+                new GuiMessage.Line(
+                    line.parent(),
+                    cleartags$wrapDynamicChromaPrefix(line.content(), "[ClearTags]".length()),
+                    line.endOfEntry()
+                )
+            );
+        }
+    }
+
+    @Unique
+    private static FormattedCharSequence cleartags$wrapDynamicChromaPrefix(FormattedCharSequence original, int prefixLen) {
+        return sink -> {
+            long now = System.currentTimeMillis();
+            int[] idx = {0};
+            return original.accept((pos, style, codePoint) -> {
+                int i = idx[0]++;
+                Style effective = (i < prefixLen)
+                    ? style.withColor(TabFriendsHelper.computeChromaColor(i, now))
+                    : style;
+                return sink.accept(pos, effective, codePoint);
+            });
+        };
     }
 
     @Override

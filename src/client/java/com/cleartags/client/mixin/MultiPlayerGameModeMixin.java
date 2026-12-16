@@ -1,5 +1,6 @@
 package com.cleartags.client.mixin;
 
+import com.cleartags.client.render.BreakIndicatorRenderer;
 import com.cleartags.client.util.CropProtectionHelper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
@@ -8,10 +9,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -21,6 +26,28 @@ public abstract class MultiPlayerGameModeMixin {
     @Shadow
     @Final
     private Minecraft minecraft;
+
+    @Unique
+    private VoxelShape cleartags$pendingBrokenShape;
+
+    @Inject(method = "destroyBlock", at = @At("HEAD"))
+    private void cleartags$captureBrokenShape(BlockPos pos, CallbackInfoReturnable<Boolean> cir) {
+        this.cleartags$pendingBrokenShape = null;
+        if (this.minecraft == null || this.minecraft.level == null || pos == null) return;
+        BlockState state = this.minecraft.level.getBlockState(pos);
+        if (state.isAir()) return;
+        VoxelShape shape = state.getShape(this.minecraft.level, pos);
+        this.cleartags$pendingBrokenShape = shape.isEmpty() ? Shapes.block() : shape;
+    }
+
+    @Inject(method = "destroyBlock", at = @At("RETURN"))
+    private void cleartags$recordBrokenBlock(BlockPos pos, CallbackInfoReturnable<Boolean> cir) {
+        VoxelShape shape = this.cleartags$pendingBrokenShape;
+        this.cleartags$pendingBrokenShape = null;
+        if (cir.getReturnValueZ() && shape != null) {
+            BreakIndicatorRenderer.onSelfBlockBroken(this.minecraft, pos, shape);
+        }
+    }
 
     @Inject(method = "startDestroyBlock", at = @At("HEAD"), cancellable = true)
     private void cleartags$protectBlockBreakStart(BlockPos pos, Direction face, CallbackInfoReturnable<Boolean> cir) {

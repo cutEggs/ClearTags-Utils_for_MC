@@ -3,6 +3,7 @@ package com.cleartags.client.mixin;
 import com.cleartags.client.render.ItemColorResolver;
 import com.cleartags.client.render.ItemEspRenderer;
 import com.cleartags.client.render.PlayerEspRenderer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -24,6 +25,19 @@ public abstract class EntityMixin {
         if (self instanceof AbstractClientPlayer player && PlayerEspRenderer.shouldOutlinePlayer(player)) {
             int rgb = PlayerEspRenderer.resolvePlayerRgb(player);
             cir.setReturnValue(ItemEspRenderer.encodeOutlineFillFlag(rgb, PlayerEspRenderer.isOutlineFilledActive()));
+        }
+    }
+
+    /**
+     * Suppresses sprint block-dust particles spawned underneath detached camera entities (e.g. Freecam's FreeCamera)
+     * so Auto Sprint can stay active in Freecam without emitting dust under the camera while flying through blocks.
+     */
+    @Inject(method = "canSpawnSprintParticle", at = @At("HEAD"), cancellable = true)
+    private void cleartags$suppressFreecamSprintDust(CallbackInfoReturnable<Boolean> cir) {
+        Entity self = (Entity) (Object) this;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && self != mc.player && self == mc.getCameraEntity()) {
+            cir.setReturnValue(false);
         }
     }
 }

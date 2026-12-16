@@ -49,9 +49,14 @@ public final class CropProtectionHelper {
             return true;
         }
 
-        // 2. Prevent axe from breaking melon & pumpkin stems
-        if (cfg.preventAxeBreakStems && holdingAxe && isMelonOrPumpkinStem(state)) {
-            return true;
+        // 2. Prevent axe from breaking melon & pumpkin stems (and the farmland directly underneath them)
+        if (cfg.preventAxeBreakStems && holdingAxe) {
+            if (isMelonOrPumpkinStem(state)) {
+                return true;
+            }
+            if (state.is(Blocks.FARMLAND) && isMelonOrPumpkinStem(mc.level.getBlockState(pos.above()))) {
+                return true;
+            }
         }
 
         // 3. Prevent breaking immature crops

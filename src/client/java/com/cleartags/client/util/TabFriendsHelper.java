@@ -28,6 +28,20 @@ public final class TabFriendsHelper {
 
     private TabFriendsHelper() {}
 
+    /**
+     * Builds a vibrant per-character Chroma (rainbow) styled component for prefixes such as "[ClearTags]".
+     */
+    public static MutableComponent chromaText(String text) {
+        MutableComponent out = Component.empty();
+        if (text == null || text.isEmpty()) return out;
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < text.length(); i++) {
+            TextColor c = computeChromaColor(i, now);
+            out.append(Component.literal(String.valueOf(text.charAt(i))).withStyle(style -> style.withColor(c)));
+        }
+        return out;
+    }
+
     public static Component styleTabName(PlayerInfo playerInfo, Component original) {
         if (playerInfo == null || original == null) return original;
         ClearTagsConfig cfg = ClearTagsConfig.get();
@@ -212,7 +226,7 @@ public final class TabFriendsHelper {
             || c == '_';
     }
 
-    private static TextColor computeChromaColor(int charIndex, long nowMs) {
+    public static TextColor computeChromaColor(int charIndex, long nowMs) {
         float phase = (nowMs % CHROMA_PERIOD_MS) / (float) CHROMA_PERIOD_MS;
         float hue = phase - charIndex * CHROMA_CHAR_STEP;
         hue -= (float) Math.floor(hue);

@@ -8,6 +8,7 @@ import com.cleartags.client.config.ClearTagsConfig.ItemEspMode;
 import com.cleartags.client.config.ClearTagsConfig.ItemEspStyle;
 import com.cleartags.client.config.ClearTagsConfig.PlayerEspMode;
 import com.cleartags.client.config.ClearTagsConfig.SelfShaderMode;
+import com.cleartags.client.render.ParticleBlockEspRenderer;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
@@ -330,18 +331,25 @@ public class ClearTagsConfigScreen extends Screen {
         addToggle(rightX, y, colW, buttonH, "option.cleartags.auto_copy_screenshot", cfg.autoCopyScreenshot, v -> cfg.autoCopyScreenshot = v);
         y += rowStep;
 
-        // Row 5: Open Command Shortcuts screen
+        // Row 5: Open Command Shortcuts & Stop-Move Buffer slider (0 - 4 ticks)
         this.addRenderableWidget(
             Button.builder(Component.translatable("button.cleartags.open_shortcuts"), btn -> {
                 if (this.minecraft != null) {
                     this.minecraft.gui.setScreen(new CommandShortcutScreen(this));
                 }
-            }).bounds(leftX, y, fullW, buttonH).build()
+            }).bounds(leftX, y, colW, buttonH).build()
         );
+        this.addRenderableWidget(new StopGraceSlider(rightX, y, colW, buttonH, cfg));
         y += rowStep;
 
-        // Row 6: Stop-Move Buffer slider (0 - 4 ticks)
-        this.addRenderableWidget(new StopGraceSlider(leftX, y, fullW, buttonH, cfg));
+        // Row 6: Discord RPC settings (full width)
+        this.addRenderableWidget(
+            Button.builder(Component.translatable("button.cleartags.discord_rpc"), btn -> {
+                if (this.minecraft != null) {
+                    this.minecraft.gui.setScreen(new DiscordRpcConfigScreen(this));
+                }
+            }).bounds(leftX, y, fullW, buttonH).build()
+        );
     }
 
     /**
@@ -402,6 +410,23 @@ public class ClearTagsConfigScreen extends Screen {
                 )
         );
         addToggle(rightX, y, colW, buttonH, "option.cleartags.auto_sprint", cfg.autoSprint, v -> cfg.autoSprint = v);
+        y += rowStep;
+
+        // Row 6: Particle Block ESP & Blacklist editor
+        addToggle(leftX, y, colW, buttonH, "option.cleartags.particle_block_esp", cfg.particleBlockEsp, v -> {
+            cfg.particleBlockEsp = v;
+            if (!v) {
+                ParticleBlockEspRenderer.clear();
+            }
+        });
+        int blacklistCount = cfg.particleBlockBlacklist != null ? cfg.particleBlockBlacklist.size() : 0;
+        this.addRenderableWidget(
+            Button.builder(Component.translatable("button.cleartags.particle_blacklist", blacklistCount), btn -> {
+                if (this.minecraft != null) {
+                    this.minecraft.gui.setScreen(new ParticleBlacklistScreen(this));
+                }
+            }).bounds(rightX, y, colW, buttonH).build()
+        );
     }
 
     private void switchPage(int newPage) {

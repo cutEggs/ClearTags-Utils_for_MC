@@ -22,7 +22,8 @@ public final class ClearTagsConfig {
     public static final int MAX_OUTLINE_WIDTH = 4;
     public static final float MIN_GAMMA = 0.0f;  // 0% = Default (vanilla brightness)
     public static final float MAX_GAMMA = 15.0f; // 1500% = Fullbright
-    private static final int CURRENT_CONFIG_VERSION = 4;
+    public static final String DEFAULT_DISCORD_RPC_CLIENT_ID = "1582695390497742890";
+    private static final int CURRENT_CONFIG_VERSION = 6;
 
     private static final Logger LOGGER = LoggerFactory.getLogger("cleartags");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -61,6 +62,8 @@ public final class ClearTagsConfig {
     public boolean preventAxeStrip = false;
     public boolean preventAxeScrapeCopper = false;
     public boolean preventAxeBreakStems = false;
+    public boolean particleBlockEsp = false;
+    public List<String> particleBlockBlacklist = null;
     public boolean chatReminder = true;
     public FishReminderMode fishReminderMode = FishReminderMode.OFF;
     public SelfShaderMode selfShaderMode = SelfShaderMode.OFF;
@@ -73,6 +76,11 @@ public final class ClearTagsConfig {
     public boolean mcfEnabled = true;
     public boolean showFriendTracers = false;
     public boolean showTabFriends = true;
+    public boolean discordRpcEnabled = true;
+    public boolean discordRpcShowServerIcon = true;
+    public String discordRpcClientId = ""; // blank = use built-in DEFAULT_DISCORD_RPC_CLIENT_ID
+    public String discordRpcLargeImageKey = "default_icon";
+    public String discordRpcSmallImageKey = "minecraft_icon";
     public List<String> friends = null;
     public List<CommandShortcut> shortcuts = null;
 
@@ -229,8 +237,9 @@ public final class ClearTagsConfig {
                 boolean migrated = instance.migrateIfNeeded();
                 boolean fixedShortcuts = instance.ensureShortcutsInitialized();
                 boolean fixedFriends = instance.ensureFriendsInitialized();
+                boolean fixedParticleBlacklist = instance.ensureParticleBlacklistInitialized();
                 instance.clamp();
-                if (migrated || fixedShortcuts || fixedFriends) {
+                if (migrated || fixedShortcuts || fixedFriends || fixedParticleBlacklist) {
                     save();
                 }
                 return;
@@ -242,6 +251,7 @@ public final class ClearTagsConfig {
         instance.configVersion = CURRENT_CONFIG_VERSION;
         instance.ensureShortcutsInitialized();
         instance.ensureFriendsInitialized();
+        instance.ensureParticleBlacklistInitialized();
         save();
     }
 
@@ -251,6 +261,7 @@ public final class ClearTagsConfig {
         }
         instance.ensureShortcutsInitialized();
         instance.ensureFriendsInitialized();
+        instance.ensureParticleBlacklistInitialized();
         instance.clamp();
         try {
             Files.createDirectories(CONFIG_PATH.getParent());
@@ -304,13 +315,27 @@ public final class ClearTagsConfig {
     }
 
     private boolean migrateIfNeeded() {
-        if (configVersion < CURRENT_CONFIG_VERSION) {
+        boolean changed = false;
+        if (configVersion < 4) {
             nearTagScale = 1.30f;
             farTagScale = 0.55f;
-            configVersion = CURRENT_CONFIG_VERSION;
-            return true;
+            changed = true;
         }
-        return false;
+        if (configVersion < 5) {
+            discordRpcEnabled = true;
+            changed = true;
+        }
+        if (configVersion < 6) {
+            if (DEFAULT_DISCORD_RPC_CLIENT_ID.equals(discordRpcClientId)) {
+                discordRpcClientId = "";
+                changed = true;
+            }
+        }
+        if (configVersion < CURRENT_CONFIG_VERSION) {
+            configVersion = CURRENT_CONFIG_VERSION;
+            changed = true;
+        }
+        return changed;
     }
 
     private boolean ensureFriendsInitialized() {
@@ -320,6 +345,237 @@ public final class ClearTagsConfig {
         }
         boolean changed = friends.removeIf(f -> f == null || f.isBlank());
         return changed;
+    }
+
+    public static List<String> createDefaultParticleBlacklist() {
+        List<String> defaults = new ArrayList<>();
+        defaults.add("beehive");
+        defaults.add("bee_nest");
+        defaults.add("mycelium");
+        defaults.add("spore_blossom");
+        defaults.add("*torch");
+        defaults.add("*campfire");
+        defaults.add("*candle*");
+        defaults.add("redstone_wire");
+        defaults.add("repeater");
+        defaults.add("comparator");
+        defaults.add("redstone_ore");
+        defaults.add("deepslate_redstone_ore");
+        defaults.add("end_rod");
+        return defaults;
+    }
+
+    private boolean ensureParticleBlacklistInitialized() {
+        if (particleBlockBlacklist == null) {
+            particleBlockBlacklist = createDefaultParticleBlacklist();
+            return true;
+        }
+        return particleBlockBlacklist.removeIf(s -> s == null || s.isBlank());
+    }
+
+    public enum BlacklistScope {
+        ALL,
+        CLIENT,
+        SERVER;
+
+        public BlacklistScope next() {
+            return switch (this) {
+                case ALL -> CLIENT;
+                case CLIENT -> SERVER;
+                case SERVER -> ALL;
+            };
+        }
+    }
+
+    public static BlacklistScope parseBlacklistScope(String raw) {
+        if (raw == null) return BlacklistScope.ALL;
+        String s = raw.trim().toLowerCase(java.util.Locale.ROOT);
+        if (s.startsWith("client:")) return BlacklistScope.CLIENT;
+        if (s.startsWith("server:")) return BlacklistScope.SERVER;
+        return BlacklistScope.ALL;
+    }
+
+    public static String stripBlacklistScope(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim().toLowerCase(java.util.Locale.ROOT);
+        if (s.startsWith("client:")) {
+            s = s.substring("client:".length()).trim();
+        } else if (s.startsWith("server:")) {
+            s = s.substring("server:".length()).trim();
+        }
+        return normalizeBlockPattern(s);
+    }
+
+    public static String formatBlacklistEntry(BlacklistScope scope, String pattern) {
+        String clean = stripBlacklistScope(pattern);
+        if (clean.isEmpty()) return "";
+        return switch (scope) {
+            case CLIENT -> "client:" + clean;
+            case SERVER -> "server:" + clean;
+            default -> clean;
+        };
+    }
+
+    public boolean addParticleBlacklistEntry(String rawEntry) {
+        if (rawEntry == null) return false;
+        BlacklistScope scope = parseBlacklistScope(rawEntry);
+        String cleanPattern = stripBlacklistScope(rawEntry);
+        if (cleanPattern.isEmpty()) return false;
+        ensureParticleBlacklistInitialized();
+        for (String existing : particleBlockBlacklist) {
+            if (stripBlacklistScope(existing).equals(cleanPattern)) {
+                return false;
+            }
+        }
+        particleBlockBlacklist.add(formatBlacklistEntry(scope, cleanPattern));
+        save();
+        return true;
+    }
+
+    public boolean removeParticleBlacklistEntry(String entry) {
+        if (entry == null || entry.isBlank()) return false;
+        ensureParticleBlacklistInitialized();
+        String target = stripBlacklistScope(entry);
+        boolean removed = particleBlockBlacklist.removeIf(e -> stripBlacklistScope(e).equals(target));
+        if (removed) {
+            save();
+        }
+        return removed;
+    }
+
+    public boolean cycleParticleBlacklistScope(String entry) {
+        if (entry == null || entry.isBlank()) return false;
+        ensureParticleBlacklistInitialized();
+        String target = stripBlacklistScope(entry);
+        for (int i = 0; i < particleBlockBlacklist.size(); i++) {
+            String cur = particleBlockBlacklist.get(i);
+            if (stripBlacklistScope(cur).equals(target)) {
+                BlacklistScope next = parseBlacklistScope(cur).next();
+                particleBlockBlacklist.set(i, formatBlacklistEntry(next, target));
+                save();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public void resetParticleBlacklist() {
+        particleBlockBlacklist = createDefaultParticleBlacklist();
+        save();
+    }
+
+    private static boolean scopeApplies(BlacklistScope scope, boolean fromServerPacket) {
+        return switch (scope) {
+            case ALL -> true;
+            case CLIENT -> !fromServerPacket;
+            case SERVER -> fromServerPacket;
+        };
+    }
+
+    public boolean isParticleBlockBlacklisted(String fullBlockId, String blockPath, boolean fromServerPacket) {
+        ensureParticleBlacklistInitialized();
+        if (particleBlockBlacklist.isEmpty()) return false;
+        String lowerFull = fullBlockId != null ? fullBlockId.toLowerCase(java.util.Locale.ROOT) : "";
+        String lowerPath = blockPath != null ? blockPath.toLowerCase(java.util.Locale.ROOT) : "";
+        for (String raw : particleBlockBlacklist) {
+            BlacklistScope scope = parseBlacklistScope(raw);
+            if (!scopeApplies(scope, fromServerPacket)) continue;
+            String pattern = stripBlacklistScope(raw);
+            if (pattern.isEmpty() || pattern.startsWith("particle:")) continue;
+            boolean hasNamespace = pattern.contains(":");
+            String target = hasNamespace ? lowerFull : lowerPath;
+            if (pattern.contains("*")) {
+                if (matchesWildcard(target, pattern)) {
+                    return true;
+                }
+            } else if (target.equals(pattern)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean isParticleTypeBlacklisted(String fullParticleId, String particlePath, boolean fromServerPacket) {
+        ensureParticleBlacklistInitialized();
+        if (particleBlockBlacklist.isEmpty()) return false;
+        String lowerFull = fullParticleId != null ? fullParticleId.toLowerCase(java.util.Locale.ROOT) : "";
+        String lowerPath = particlePath != null ? particlePath.toLowerCase(java.util.Locale.ROOT) : "";
+        for (String raw : particleBlockBlacklist) {
+            BlacklistScope scope = parseBlacklistScope(raw);
+            if (!scopeApplies(scope, fromServerPacket)) continue;
+            String pattern = stripBlacklistScope(raw);
+            if (!pattern.startsWith("particle:")) continue;
+            String pPattern = pattern.substring("particle:".length()).trim();
+            if (pPattern.startsWith("minecraft:")) {
+                pPattern = pPattern.substring("minecraft:".length());
+            }
+            if (pPattern.isEmpty()) continue;
+            boolean hasNamespace = pPattern.contains(":");
+            String target = hasNamespace ? lowerFull : lowerPath;
+            if (pPattern.contains("*")) {
+                if (matchesWildcard(target, pPattern)) {
+                    return true;
+                }
+            } else if (target.equals(pPattern)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean hasParticleBlacklistEntry(String rawEntry) {
+        if (rawEntry == null || rawEntry.isBlank()) return false;
+        ensureParticleBlacklistInitialized();
+        String target = stripBlacklistScope(rawEntry);
+        for (String existing : particleBlockBlacklist) {
+            if (stripBlacklistScope(existing).equals(target)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean toggleParticleBlacklistEntry(String rawEntry) {
+        if (hasParticleBlacklistEntry(rawEntry)) {
+            removeParticleBlacklistEntry(rawEntry);
+            return false;
+        } else {
+            addParticleBlacklistEntry(rawEntry);
+            return true;
+        }
+    }
+
+    private static String normalizeBlockPattern(String raw) {
+        String s = raw.trim().toLowerCase(java.util.Locale.ROOT);
+        if (s.startsWith("minecraft:")) {
+            s = s.substring("minecraft:".length());
+        }
+        return s;
+    }
+
+    private static boolean matchesWildcard(String text, String pattern) {
+        int ti = 0;
+        int pi = 0;
+        int starIdx = -1;
+        int matchIdx = 0;
+        while (ti < text.length()) {
+            if (pi < pattern.length() && pattern.charAt(pi) == text.charAt(ti)) {
+                ti++;
+                pi++;
+            } else if (pi < pattern.length() && pattern.charAt(pi) == '*') {
+                starIdx = pi++;
+                matchIdx = ti;
+            } else if (starIdx != -1) {
+                pi = starIdx + 1;
+                ti = ++matchIdx;
+            } else {
+                return false;
+            }
+        }
+        while (pi < pattern.length() && pattern.charAt(pi) == '*') {
+            pi++;
+        }
+        return pi == pattern.length();
     }
 
     private boolean ensureShortcutsInitialized() {
@@ -383,6 +639,24 @@ public final class ClearTagsConfig {
             itemEspStyle = ItemEspStyle.OUTLINE_ONLY;
         }
         itemEspOutlineWidth = Math.max(MIN_OUTLINE_WIDTH, Math.min(MAX_OUTLINE_WIDTH, itemEspOutlineWidth));
+        if (discordRpcClientId == null) {
+            discordRpcClientId = "";
+        } else if (DEFAULT_DISCORD_RPC_CLIENT_ID.equals(discordRpcClientId.trim())) {
+            discordRpcClientId = "";
+        }
+        if (discordRpcLargeImageKey == null) {
+            discordRpcLargeImageKey = "default_icon";
+        }
+        if (discordRpcSmallImageKey == null) {
+            discordRpcSmallImageKey = "minecraft_icon";
+        }
+    }
+
+    public String getEffectiveDiscordRpcClientId() {
+        if (discordRpcClientId == null || discordRpcClientId.isBlank()) {
+            return DEFAULT_DISCORD_RPC_CLIENT_ID;
+        }
+        return discordRpcClientId.trim();
     }
 
     private static float clampScale(float value, float fallback) {

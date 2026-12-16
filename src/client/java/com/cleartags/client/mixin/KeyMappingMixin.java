@@ -29,7 +29,7 @@ public abstract class KeyMappingMixin {
             return;
         }
 
-        // 2. Auto Toggle Sprint
+        // 2. Auto Toggle Sprint (works in Freecam too; FreeCamera sprint dust is suppressed cleanly in EntityMixin)
         if (ClearTagsConfig.get().autoSprint && self == options.keySprint) {
             cir.setReturnValue(true);
             return;
