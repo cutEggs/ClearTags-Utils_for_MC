@@ -41,7 +41,7 @@ All options are configured via a native 4-tab GUI (`K`) with zero external UI de
 - **Zero-Packet Guards** — Protects immature crops, farmland, melon/pumpkin stems, logs, grass paths, and copper.
 - **Fish Reminder** — Bobber-synced bite alert.
 - **Auto Sprint** — Free your sprint Keybind!!!
-- **Particle Block ESP** — Highlights particle blocks (fertilized farmland, custom ores, ceiling drips) with an `All / Client / Server` blacklist.
+- **Particle Block Highlighter** — Highlights particled blocks (ex. ceiling drips) with an `All / Client / Server` blacklist.
 
 ---
 
