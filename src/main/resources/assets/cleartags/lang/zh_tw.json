@@ -90,7 +90,7 @@
   "option.cleartags.stop_grace_ticks": "停步緩衝: %st (%s)",
   "option.cleartags.mcf": "中鍵好友",
   "option.cleartags.friend_tracers": "好友追蹤線",
-  "option.cleartags.show_tab_friends": "Tab 好友高亮",
+  "option.cleartags.show_tab_friends": "顯示好友資訊",
   "option.cleartags.discord_rpc": "Discord RPC",
   "option.cleartags.discord_rpc_server_icon": "自動伺服器圖示",
   "button.cleartags.prev_page": "< 上一頁",

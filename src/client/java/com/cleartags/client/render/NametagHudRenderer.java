@@ -96,7 +96,8 @@ public final class NametagHudRenderer {
         FishReminderHelper.renderHudAlert(graphics, mc, camera, VIEW_PROJ_MATRIX, partialTick);
 
         boolean drawPlayerEspHud = PlayerEspRenderer.isHudModeActive();
-        if (!config.enabled && !drawPlayerEspHud && !config.showTracers) return;
+        boolean drawAnyTracer = config.showTracers || config.showFriendTracers;
+        if (!config.enabled && !drawPlayerEspHud && !drawAnyTracer) return;
 
         List<AbstractClientPlayer> players = new ArrayList<>();
         for (AbstractClientPlayer player : mc.level.players()) {
@@ -118,14 +119,19 @@ public final class NametagHudRenderer {
         }
 
         // 2. Draw tracers (above skeletons, behind nametags) for other players only
-        if (config.showTracers) {
+        // Tracers controls non-friend players; Friend Tracers independently controls friends.
+        if (drawAnyTracer) {
             float crosshairX = guiW * 0.5f;
             float crosshairY = guiH * 0.5f;
 
             for (AbstractClientPlayer player : players) {
                 if (player == mc.player) continue; // Never draw a tracer line to yourself
                 boolean isFriend = config.isFriend(player.getName().getString());
-                if (isFriend && !config.showFriendTracers) continue;
+                if (isFriend) {
+                    if (!config.showFriendTracers) continue;
+                } else {
+                    if (!config.showTracers) continue;
+                }
 
                 Vec3 bodyPos = player.getPosition(partialTick).add(0.0, player.getBbHeight() * 0.5, 0.0);
                 Vector2f target = projectTracerTarget(bodyPos, camPos, VIEW_ROT_MATRIX, VIEW_PROJ_MATRIX, guiW, guiH);

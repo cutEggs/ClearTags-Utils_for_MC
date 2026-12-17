@@ -25,6 +25,8 @@ public final class TabFriendsHelper {
     private static final TextColor FRIEND_COLOR = TextColor.fromRgb(0x55CCFF);
     private static final long CHROMA_PERIOD_MS = 2600L;
     private static final float CHROMA_CHAR_STEP = 0.065f;
+    private static final long SELF_CHROMA_PERIOD_MS = 7500L;
+    private static final float SELF_CHROMA_CHAR_STEP = 0.045f;
 
     private TabFriendsHelper() {}
 
@@ -123,7 +125,7 @@ public final class TabFriendsHelper {
                 int baseCharIdx = (spanStart + localFrom) - matchStart;
                 for (int i = 0; i < matchedPart.length(); i++) {
                     char ch = matchedPart.charAt(i);
-                    TextColor c = computeChromaColor(baseCharIdx + i, now);
+                    TextColor c = computeSelfChromaColor(baseCharIdx + i, now);
                     result.append(Component.literal(String.valueOf(ch)).setStyle(span.style.withColor(c)));
                 }
             }
@@ -227,8 +229,20 @@ public final class TabFriendsHelper {
     }
 
     public static TextColor computeChromaColor(int charIndex, long nowMs) {
-        float phase = (nowMs % CHROMA_PERIOD_MS) / (float) CHROMA_PERIOD_MS;
-        float hue = phase - charIndex * CHROMA_CHAR_STEP;
+        return computeChromaColor(charIndex, nowMs, CHROMA_PERIOD_MS, CHROMA_CHAR_STEP);
+    }
+
+    /**
+     * Slower, gentler Chroma wave used for the local player's own ID (Tab list & chat)
+     * to distinguish it visually from the faster "[ClearTags]" logo prefix.
+     */
+    public static TextColor computeSelfChromaColor(int charIndex, long nowMs) {
+        return computeChromaColor(charIndex, nowMs, SELF_CHROMA_PERIOD_MS, SELF_CHROMA_CHAR_STEP);
+    }
+
+    private static TextColor computeChromaColor(int charIndex, long nowMs, long periodMs, float charStep) {
+        float phase = (nowMs % periodMs) / (float) periodMs;
+        float hue = phase - charIndex * charStep;
         hue -= (float) Math.floor(hue);
         return TextColor.fromRgb(hsvToRgb(hue, 0.80f, 1.0f));
     }

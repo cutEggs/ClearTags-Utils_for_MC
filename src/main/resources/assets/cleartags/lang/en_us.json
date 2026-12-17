@@ -90,7 +90,7 @@
   "option.cleartags.stop_grace_ticks": "Stop Buffer: %st (%s)",
   "option.cleartags.mcf": "MCF",
   "option.cleartags.friend_tracers": "Friend Tracers",
-  "option.cleartags.show_tab_friends": "Show Tab Friends",
+  "option.cleartags.show_tab_friends": "Show Friends INFO",
   "option.cleartags.discord_rpc": "Discord RPC",
   "option.cleartags.discord_rpc_server_icon": "Server Icon",
   "button.cleartags.prev_page": "< Prev",

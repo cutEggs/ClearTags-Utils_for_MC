@@ -4,6 +4,7 @@ import com.cleartags.client.config.ClearTagsConfig;
 import com.cleartags.client.util.ChatCopyAccessor;
 import com.cleartags.client.util.ChatReminderHelper;
 import com.cleartags.client.util.TabFriendsHelper;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.network.chat.Component;
@@ -23,6 +24,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.List;
+import java.util.Locale;
 
 @Mixin(ChatComponent.class)
 public abstract class ChatComponentMixin implements ChatCopyAccessor {
@@ -61,44 +63,112 @@ public abstract class ChatComponentMixin implements ChatCopyAccessor {
     }
 
     @Inject(method = "addMessageToDisplayQueue", at = @At("TAIL"))
-    private void cleartags$animateChromaPrefix(GuiMessage message, CallbackInfo ci) {
+    private void cleartags$animateChromaChatLines(GuiMessage message, CallbackInfo ci) {
         if (message == null || message.content() == null || this.trimmedMessages.isEmpty()) return;
-        String plain = message.content().getString();
-        if (!plain.startsWith("[ClearTags]")) return;
 
-        // Lines are prepended at index 0, so the last contiguous entry for this parent is the first line.
-        int firstLineIdx = -1;
+        // Collect the contiguous range [0 .. lastIdx] belonging to this message (prepended in reverse order,
+        // so lastIdx is the first visual line of the message).
+        int lastIdx = -1;
         for (int i = 0; i < this.trimmedMessages.size(); i++) {
             GuiMessage.Line line = this.trimmedMessages.get(i);
             if (line != null && line.parent() == message) {
-                firstLineIdx = i;
-            } else if (firstLineIdx >= 0) {
+                lastIdx = i;
+            } else if (lastIdx >= 0) {
                 break;
             }
         }
-        if (firstLineIdx >= 0) {
-            GuiMessage.Line line = this.trimmedMessages.get(firstLineIdx);
-            this.trimmedMessages.set(
-                firstLineIdx,
-                new GuiMessage.Line(
-                    line.parent(),
-                    cleartags$wrapDynamicChromaPrefix(line.content(), "[ClearTags]".length()),
-                    line.endOfEntry()
-                )
-            );
+        if (lastIdx < 0) return;
+
+        String selfNameLower = null;
+        if (ClearTagsConfig.get().chatReminder) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.player != null) {
+                String n = mc.player.getName().getString();
+                if (n != null && !n.isBlank()) {
+                    selfNameLower = n.toLowerCase(Locale.ROOT);
+                }
+            }
+        }
+
+        final String prefix = "[ClearTags]";
+        final int prefixLen = prefix.length();
+
+        for (int lineIdx = 0; lineIdx <= lastIdx; lineIdx++) {
+            GuiMessage.Line line = this.trimmedMessages.get(lineIdx);
+            if (line == null || line.content() == null) continue;
+
+            // Flatten visual line once to build exact character chroma mask
+            StringBuilder sb = new StringBuilder();
+            line.content().accept((pos, style, codePoint) -> {
+                sb.appendCodePoint(codePoint);
+                return true;
+            });
+            int len = sb.length();
+            if (len == 0) continue;
+
+            // 0 = normal, 1 = fast logo Chroma ("[ClearTags]"), 2 = slower self-ID Chroma
+            byte[] chromaMask = null;
+
+            // 1. Live animated Chroma on "[ClearTags]" prefix at the start of the first line
+            if (lineIdx == lastIdx && len >= prefixLen && sb.substring(0, prefixLen).equals(prefix)) {
+                chromaMask = new byte[len];
+                for (int k = 0; k < prefixLen; k++) {
+                    chromaMask[k] = 1;
+                }
+            }
+
+            // 2. Live animated slower Chroma on every whole-word occurrence of local player's own ID (when ChatReminder is ON)
+            if (selfNameLower != null) {
+                String lineText = sb.toString();
+                int nLen = selfNameLower.length();
+                for (int pos = 0; pos <= len - nLen; pos++) {
+                    if (lineText.regionMatches(true, pos, selfNameLower, 0, nLen)) {
+                        boolean startOk = (pos == 0) || !ChatReminderHelper.isIdChar(lineText.charAt(pos - 1));
+                        boolean endOk = (pos + nLen == len) || !ChatReminderHelper.isIdChar(lineText.charAt(pos + nLen));
+                        if (startOk && endOk) {
+                            if (chromaMask == null) {
+                                chromaMask = new byte[len];
+                            }
+                            for (int k = pos; k < pos + nLen; k++) {
+                                if (chromaMask[k] == 0) {
+                                    chromaMask[k] = 2;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (chromaMask != null) {
+                this.trimmedMessages.set(
+                    lineIdx,
+                    new GuiMessage.Line(
+                        line.parent(),
+                        cleartags$wrapDynamicChromaMask(line.content(), chromaMask),
+                        line.endOfEntry()
+                    )
+                );
+            }
         }
     }
 
     @Unique
-    private static FormattedCharSequence cleartags$wrapDynamicChromaPrefix(FormattedCharSequence original, int prefixLen) {
+    private static FormattedCharSequence cleartags$wrapDynamicChromaMask(FormattedCharSequence original, byte[] chromaMask) {
         return sink -> {
             long now = System.currentTimeMillis();
-            int[] idx = {0};
+            int[] charIdx = {0};
             return original.accept((pos, style, codePoint) -> {
-                int i = idx[0]++;
-                Style effective = (i < prefixLen)
-                    ? style.withColor(TabFriendsHelper.computeChromaColor(i, now))
-                    : style;
+                int i = charIdx[0];
+                charIdx[0] += Character.charCount(codePoint);
+                byte mode = (i < chromaMask.length) ? chromaMask[i] : 0;
+                Style effective;
+                if (mode == 1) {
+                    effective = style.withColor(TabFriendsHelper.computeChromaColor(i, now));
+                } else if (mode == 2) {
+                    effective = style.withColor(TabFriendsHelper.computeSelfChromaColor(i, now));
+                } else {
+                    effective = style;
+                }
                 return sink.accept(pos, effective, codePoint);
             });
         };

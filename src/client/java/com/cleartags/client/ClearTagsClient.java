@@ -7,6 +7,7 @@ import com.cleartags.client.gui.RadialShortcutScreen;
 import com.cleartags.client.render.AntiBotFilter;
 import com.cleartags.client.render.NametagHudRenderer;
 import com.cleartags.client.util.DiscordRpcManager;
+import com.cleartags.client.util.FriendPresenceTracker;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -77,6 +78,7 @@ public class ClearTagsClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             tickStopMoveLatch();
             DiscordRpcManager.onClientTick(client);
+            FriendPresenceTracker.onClientTick(client);
 
             while (configKey.consumeClick()) {
                 if (client.player != null && client.gui.screen() == null) {

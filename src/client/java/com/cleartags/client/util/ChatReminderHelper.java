@@ -11,13 +11,15 @@ import net.minecraft.network.chat.TextColor;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.sounds.SoundEvents;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class ChatReminderHelper {
-    private static final TextColor HIGHLIGHT_COLOR = TextColor.fromRgb(0x55CCFF);
+    public static final TextColor FRIEND_CHAT_COLOR = TextColor.fromRgb(0x55CCFF);
     private static final String[] CHAT_SEPARATORS = { "> ", ": ", "\u00bb ", "\u203a " };
 
     private static String cachedName = null;
@@ -26,9 +28,10 @@ public final class ChatReminderHelper {
     private ChatReminderHelper() {}
 
     /**
-     * Inspects an incoming chat Component:
+     * Inspects an incoming chat Component when Chat Reminder is enabled:
      * - Plays a ding sound if the player's own ID is mentioned by someone else or if an incoming whisper arrives.
-     * - Highlights occurrences of the player's own ID in light blue (#55CCFF), preserving all original styles/events.
+     * - Recolors occurrences of Friends' IDs in aqua/light-blue (#55CCFF) across span boundaries.
+     *   (Self ID live animated Chroma is applied per-line in ChatComponentMixin.)
      */
     public static Component processIncomingChat(Component original) {
         if (original == null || !ClearTagsConfig.get().chatReminder) {
@@ -54,44 +57,183 @@ public final class ChatReminderHelper {
             return original;
         }
 
-        if (isOutgoingWhisper(original, plain, myName)) {
+        // Never double-process or ding on our own ClearTags client feedback messages
+        if (plain.startsWith("[ClearTags]")) {
             return original;
         }
 
-        boolean incomingWhisper = isIncomingWhisper(original, plain, myName);
-        Pattern namePattern = getNamePattern(myName);
+        // 1. Mention & incoming whisper ding check (skip outgoing whispers for ding)
+        if (!isOutgoingWhisper(original, plain, myName)) {
+            boolean incomingWhisper = isIncomingWhisper(original, plain, myName);
+            Pattern namePattern = getNamePattern(myName);
 
-        boolean mentioned = false;
-        if (incomingWhisper) {
-            mentioned = namePattern.matcher(plain).find();
-        } else {
-            // Avoid triggering a self-mention ding on our own public chat sender prefix (e.g. "<MyName> hello")
-            int sepIdx = findFirstSeparator(plain);
-            if (sepIdx > 0) {
-                String header = plain.substring(0, sepIdx);
-                String body = plain.substring(sepIdx);
-                if (namePattern.matcher(header).find()) {
-                    mentioned = namePattern.matcher(body).find();
+            boolean mentioned = false;
+            if (incomingWhisper) {
+                mentioned = namePattern.matcher(plain).find();
+            } else {
+                // Avoid triggering a self-mention ding on our own public chat sender prefix (e.g. "<MyName> hello")
+                int sepIdx = findFirstSeparator(plain);
+                if (sepIdx > 0) {
+                    String header = plain.substring(0, sepIdx);
+                    String body = plain.substring(sepIdx);
+                    if (namePattern.matcher(header).find()) {
+                        mentioned = namePattern.matcher(body).find();
+                    } else {
+                        mentioned = namePattern.matcher(plain).find();
+                    }
                 } else {
                     mentioned = namePattern.matcher(plain).find();
                 }
-            } else {
-                mentioned = namePattern.matcher(plain).find();
+            }
+
+            if (incomingWhisper || mentioned) {
+                float pitch = incomingWhisper ? 1.40f : 1.20f;
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, pitch, 0.85f));
             }
         }
 
-        if (!incomingWhisper && !mentioned) {
+        // 2. Highlight friends' IDs in aqua/light-blue (#55CCFF), handling per-character server gradient spans cleanly
+        return highlightFriendsInComponent(original, myName);
+    }
+
+    private static Component highlightFriendsInComponent(Component original, String myName) {
+        List<String> friends = ClearTagsConfig.get().friends;
+        if (friends == null || friends.isEmpty()) {
             return original;
         }
 
-        // Play crisp ding sound via UI sound channel (works cleanly even in Freecam)
-        float pitch = incomingWhisper ? 1.40f : 1.20f;
-        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, pitch, 0.85f));
+        List<StyledSpan> spans = new ArrayList<>();
+        StringBuilder plainBuilder = new StringBuilder();
+        original.visit((style, text) -> {
+            if (text != null && !text.isEmpty()) {
+                appendStrippingLegacyCodes(text, style, spans, plainBuilder);
+            }
+            return Optional.empty();
+        }, Style.EMPTY);
 
-        if (mentioned) {
-            return highlightName(original, namePattern);
+        String plain = plainBuilder.toString();
+        if (plain.isEmpty()) return original;
+
+        int len = plain.length();
+        boolean[] friendMask = null;
+
+        for (String friend : friends) {
+            if (friend == null || friend.isBlank() || friend.equalsIgnoreCase(myName)) continue;
+            String needle = friend.trim();
+            int nLen = needle.length();
+            if (nLen == 0 || nLen > len) continue;
+            for (int idx = 0; idx <= len - nLen; idx++) {
+                if (plain.regionMatches(true, idx, needle, 0, nLen)) {
+                    boolean startOk = (idx == 0) || !isIdChar(plain.charAt(idx - 1));
+                    boolean endOk = (idx + nLen == len) || !isIdChar(plain.charAt(idx + nLen));
+                    if (startOk && endOk) {
+                        if (friendMask == null) {
+                            friendMask = new boolean[len];
+                        }
+                        for (int k = idx; k < idx + nLen; k++) {
+                            friendMask[k] = true;
+                        }
+                    }
+                }
+            }
         }
-        return original;
+
+        if (friendMask == null) {
+            return original;
+        }
+
+        MutableComponent rebuilt = Component.empty();
+        int cursor = 0;
+        for (StyledSpan span : spans) {
+            String text = span.text();
+            int spanLen = text.length();
+            int runStart = 0;
+            boolean runFriend = friendMask[cursor];
+
+            for (int i = 1; i <= spanLen; i++) {
+                boolean curFriend = (i < spanLen) && friendMask[cursor + i];
+                if (i == spanLen || curFriend != runFriend) {
+                    String segment = text.substring(runStart, i);
+                    Style st = runFriend ? span.style().withColor(FRIEND_CHAT_COLOR) : span.style();
+                    rebuilt.append(Component.literal(segment).setStyle(st));
+                    runStart = i;
+                    runFriend = curFriend;
+                }
+            }
+            cursor += spanLen;
+        }
+        return rebuilt;
+    }
+
+    private static void appendStrippingLegacyCodes(
+        String text,
+        Style baseStyle,
+        List<StyledSpan> outSpans,
+        StringBuilder plainBuilder
+    ) {
+        if (text.indexOf('\u00a7') < 0) {
+            outSpans.add(new StyledSpan(text, baseStyle));
+            plainBuilder.append(text);
+            return;
+        }
+
+        StringBuilder run = new StringBuilder();
+        Style currentStyle = baseStyle;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\u00a7' && i + 1 < text.length()) {
+                if (!run.isEmpty()) {
+                    String s = run.toString();
+                    outSpans.add(new StyledSpan(s, currentStyle));
+                    plainBuilder.append(s);
+                    run.setLength(0);
+                }
+                char code = Character.toLowerCase(text.charAt(++i));
+                currentStyle = applyLegacyCode(currentStyle, code);
+            } else {
+                run.append(c);
+            }
+        }
+        if (!run.isEmpty()) {
+            String s = run.toString();
+            outSpans.add(new StyledSpan(s, currentStyle));
+            plainBuilder.append(s);
+        }
+    }
+
+    private static Style applyLegacyCode(Style style, char code) {
+        return switch (code) {
+            case '0' -> style.withColor(TextColor.fromRgb(0x000000));
+            case '1' -> style.withColor(TextColor.fromRgb(0x0000AA));
+            case '2' -> style.withColor(TextColor.fromRgb(0x00AA00));
+            case '3' -> style.withColor(TextColor.fromRgb(0x00AAAA));
+            case '4' -> style.withColor(TextColor.fromRgb(0xAA0000));
+            case '5' -> style.withColor(TextColor.fromRgb(0xAA00AA));
+            case '6' -> style.withColor(TextColor.fromRgb(0xFFAA00));
+            case '7' -> style.withColor(TextColor.fromRgb(0xAAAAAA));
+            case '8' -> style.withColor(TextColor.fromRgb(0x555555));
+            case '9' -> style.withColor(TextColor.fromRgb(0x5555FF));
+            case 'a' -> style.withColor(TextColor.fromRgb(0x55FF55));
+            case 'b' -> style.withColor(TextColor.fromRgb(0x55FFFF));
+            case 'c' -> style.withColor(TextColor.fromRgb(0xFF5555));
+            case 'd' -> style.withColor(TextColor.fromRgb(0xFF55FF));
+            case 'e' -> style.withColor(TextColor.fromRgb(0xFFFF55));
+            case 'f' -> style.withColor(TextColor.fromRgb(0xFFFFFF));
+            case 'l' -> style.withBold(true);
+            case 'o' -> style.withItalic(true);
+            case 'n' -> style.withUnderlined(true);
+            case 'm' -> style.withStrikethrough(true);
+            case 'k' -> style.withObfuscated(true);
+            case 'r' -> Style.EMPTY;
+            default -> style;
+        };
+    }
+
+    public static boolean isIdChar(char c) {
+        return (c >= 'a' && c <= 'z')
+            || (c >= 'A' && c <= 'Z')
+            || (c >= '0' && c <= '9')
+            || c == '_';
     }
 
     private static Pattern getNamePattern(String myName) {
@@ -211,31 +353,5 @@ public final class ChatReminderHelper {
         return lower.indexOf("\u2794 ");
     }
 
-    private static Component highlightName(Component original, Pattern namePattern) {
-        MutableComponent rebuilt = Component.empty();
-        original.visit((style, text) -> {
-            if (text == null || text.isEmpty()) {
-                return Optional.empty();
-            }
-            Matcher matcher = namePattern.matcher(text);
-            int lastEnd = 0;
-            boolean matchedAny = false;
-            while (matcher.find()) {
-                matchedAny = true;
-                if (matcher.start() > lastEnd) {
-                    rebuilt.append(Component.literal(text.substring(lastEnd, matcher.start())).setStyle(style));
-                }
-                Style highlightStyle = style.withColor(HIGHLIGHT_COLOR);
-                rebuilt.append(Component.literal(matcher.group()).setStyle(highlightStyle));
-                lastEnd = matcher.end();
-            }
-            if (!matchedAny) {
-                rebuilt.append(Component.literal(text).setStyle(style));
-            } else if (lastEnd < text.length()) {
-                rebuilt.append(Component.literal(text.substring(lastEnd)).setStyle(style));
-            }
-            return Optional.empty();
-        }, Style.EMPTY);
-        return rebuilt;
-    }
+    private record StyledSpan(String text, Style style) {}
 }

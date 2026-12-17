@@ -1,5 +1,6 @@
 package com.cleartags.client.config;
 
+import com.cleartags.client.util.FriendPresenceTracker;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import net.fabricmc.loader.api.FabricLoader;
@@ -31,17 +32,17 @@ public final class ClearTagsConfig {
 
     private static ClearTagsConfig instance;
 
-    public boolean enabled = true;
+    public boolean enabled = false;
     public boolean showItems = true;
     public boolean showEnchants = true;
     public boolean showGameMode = true;
     public boolean showPing = true;
     public boolean showHealth = true;
     public boolean antiBot = true;
-    public boolean showTracers = true;
+    public boolean showTracers = false;
     public boolean showSkeleton = false; // legacy field kept for config migration -> playerEspMode
     public PlayerEspMode playerEspMode = null;
-    public boolean showSelf = false;
+    public boolean showSelf = true;
 
     public int configVersion = 0;
     public boolean autoScale = true;
@@ -287,6 +288,7 @@ public final class ClearTagsConfig {
         String trimmed = playerName.trim();
         if (trimmed.isEmpty() || isFriend(trimmed)) return false;
         friends.add(trimmed);
+        FriendPresenceTracker.onFriendAdded(trimmed);
         save();
         return true;
     }
@@ -294,8 +296,10 @@ public final class ClearTagsConfig {
     public boolean removeFriend(String playerName) {
         if (playerName == null || playerName.isBlank()) return false;
         ensureFriendsInitialized();
-        boolean removed = friends.removeIf(f -> f.equalsIgnoreCase(playerName.trim()));
+        String trimmed = playerName.trim();
+        boolean removed = friends.removeIf(f -> f.equalsIgnoreCase(trimmed));
         if (removed) {
+            FriendPresenceTracker.onFriendRemoved(trimmed);
             save();
         }
         return removed;

@@ -11,10 +11,12 @@ import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -203,18 +205,25 @@ public class CommandShortcutScreen extends Screen {
 
         if (connection == null) return;
         String raw = slot.command.trim();
+        boolean sent = false;
         if (raw.startsWith("/")) {
             String cmd = raw.substring(1).trim();
             if (!cmd.isEmpty()) {
                 connection.sendCommand(cmd);
+                sent = true;
             }
         } else if (raw.regionMatches(true, 0, "chat:", 0, 5)) {
             String msg = raw.substring(5).trim();
             if (!msg.isEmpty()) {
                 connection.sendChat(msg);
+                sent = true;
             }
         } else {
             connection.sendCommand(raw);
+            sent = true;
+        }
+        if (sent) {
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.25f, 0.65f));
         }
     }
 
