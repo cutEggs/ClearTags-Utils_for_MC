@@ -8,6 +8,7 @@ import com.cleartags.client.render.AntiBotFilter;
 import com.cleartags.client.render.NametagHudRenderer;
 import com.cleartags.client.util.DiscordRpcManager;
 import com.cleartags.client.util.FriendPresenceTracker;
+import com.cleartags.client.util.UpdateChecker;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -46,6 +47,7 @@ public class ClearTagsClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ClearTagsConfig.load();
+        UpdateChecker.startAsyncCheck();
         DiscordRpcManager.start();
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> DiscordRpcManager.shutdown());
         Runtime.getRuntime().addShutdownHook(new Thread(DiscordRpcManager::shutdown, "ClearTags-DiscordRPC-Shutdown"));
@@ -79,6 +81,7 @@ public class ClearTagsClient implements ClientModInitializer {
             tickStopMoveLatch();
             DiscordRpcManager.onClientTick(client);
             FriendPresenceTracker.onClientTick(client);
+            UpdateChecker.onClientTick(client);
 
             while (configKey.consumeClick()) {
                 if (client.player != null && client.gui.screen() == null) {
@@ -127,6 +130,7 @@ public class ClearTagsClient implements ClientModInitializer {
                 || camera.position().distanceToSqr(player.getEyePosition(partialTick)) > 0.25;
         }
 
+        if (!cfg.showInvisible && player.isInvisible()) return false;
         if (cfg.antiBot && AntiBotFilter.isBot(mc, player)) return false;
         return true;
     }

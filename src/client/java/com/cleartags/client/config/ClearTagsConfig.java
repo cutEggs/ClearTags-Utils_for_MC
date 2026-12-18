@@ -43,6 +43,7 @@ public final class ClearTagsConfig {
     public boolean showSkeleton = false; // legacy field kept for config migration -> playerEspMode
     public PlayerEspMode playerEspMode = null;
     public boolean showSelf = true;
+    public boolean showInvisible = true;
 
     public int configVersion = 0;
     public boolean autoScale = true;

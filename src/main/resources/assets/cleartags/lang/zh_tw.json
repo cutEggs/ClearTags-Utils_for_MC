@@ -41,7 +41,8 @@
   "option.cleartags.player_esp.hitbox_filled": "方框填滿",
   "option.cleartags.player_esp.outline_only": "輪廓描邊",
   "option.cleartags.player_esp.outline_filled": "輪廓＋填滿",
-  "option.cleartags.show_self": "顯示自己名牌 (Freecam / 第三人稱)",
+  "option.cleartags.show_self": "顯示自己名牌",
+  "option.cleartags.show_invisible": "顯示隱身玩家",
   "option.cleartags.auto_sprint": "自動跑步",
   "option.cleartags.auto_copy_screenshot": "F2 截圖複製",
   "option.cleartags.alt_copy_chat": "Alt+點擊複製",
@@ -153,5 +154,9 @@
   "message.cleartags.screenshot_copied": "截圖已自動複製到剪貼簿",
   "message.cleartags.chat_copied": "已複製聊天訊息",
   "message.cleartags.fish_bite": "！魚上鉤了！",
-  "message.cleartags.rpc_warn_body": "除非你懂得如何使用它，否則不要輕易更動這些設定！"
+  "message.cleartags.rpc_warn_body": "除非你懂得如何使用它，否則不要輕易更動這些設定！",
+  "message.cleartags.update_available": " 發現新版本：%s -> %s ",
+  "message.cleartags.update_newest": " 已是最新版本！(%s)",
+  "message.cleartags.update_download": "[點擊下載]",
+  "message.cleartags.update_hover": "點擊開啟 GitHub 下載頁面：\n%s"
 }

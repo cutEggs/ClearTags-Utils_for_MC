@@ -172,8 +172,9 @@ public class ClearTagsConfigScreen extends Screen {
         addToggle(rightX, y, colW, buttonH, "option.cleartags.antibot", cfg.antiBot, v -> cfg.antiBot = v);
         y += rowStep;
 
-        // Row 6: Show Self Nametag (for Freecam / F5)
-        addToggle(leftX, y, fullW, buttonH, "option.cleartags.show_self", cfg.showSelf, v -> cfg.showSelf = v);
+        // Row 6: Show Self Nametag (Freecam / F5) & Show Invisible Players (Nametags / Tracers / ESP)
+        addToggle(leftX, y, colW, buttonH, "option.cleartags.show_self", cfg.showSelf, v -> cfg.showSelf = v);
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.show_invisible", cfg.showInvisible, v -> cfg.showInvisible = v);
     }
 
     /**

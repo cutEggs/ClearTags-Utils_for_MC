@@ -41,7 +41,8 @@
   "option.cleartags.player_esp.hitbox_filled": "Hitbox Filled",
   "option.cleartags.player_esp.outline_only": "Outline",
   "option.cleartags.player_esp.outline_filled": "Outline Filled",
-  "option.cleartags.show_self": "Show Self Nametag (Freecam / F5)",
+  "option.cleartags.show_self": "Show SelfTags",
+  "option.cleartags.show_invisible": "Show Invisible",
   "option.cleartags.auto_sprint": "Auto Sprint",
   "option.cleartags.auto_copy_screenshot": "F2 Auto Copy",
   "option.cleartags.alt_copy_chat": "Alt+Click Chat",
@@ -153,5 +154,9 @@
   "message.cleartags.screenshot_copied": "Screenshot copied to clipboard",
   "message.cleartags.chat_copied": "Copied chat message",
   "message.cleartags.fish_bite": "! Fish Bite !",
-  "message.cleartags.rpc_warn_body": "Do not change this setting unless you know how to use these settings!"
+  "message.cleartags.rpc_warn_body": "Do not change this setting unless you know how to use these settings!",
+  "message.cleartags.update_available": " Update available: %s -> %s ",
+  "message.cleartags.update_newest": " Newest Version! (%s)",
+  "message.cleartags.update_download": "[Download]",
+  "message.cleartags.update_hover": "Click to open GitHub Releases:\n%s"
 }
