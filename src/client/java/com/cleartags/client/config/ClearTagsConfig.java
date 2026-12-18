@@ -57,6 +57,7 @@ public final class ClearTagsConfig {
     public BreakIndicatorMode breakIndicatorMode = BreakIndicatorMode.ALL;
     public boolean breakIndicatorThroughWalls = false;
     public CropProtectMode cropProtectMode = CropProtectMode.HOE_ONLY;
+    public AmethystProtectMode amethystProtectMode = AmethystProtectMode.OFF;
     public boolean preventHoeBreakFarmland = false;
     public boolean preventHoeTill = false;
     public boolean preventShovelPath = false;
@@ -129,6 +130,22 @@ public final class ClearTagsConfig {
         private final String translationKey;
 
         CropProtectMode(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+    }
+
+    public enum AmethystProtectMode {
+        OFF("option.cleartags.amethyst_mode.off"),
+        BUDDING_ONLY("option.cleartags.amethyst_mode.budding_only"),
+        ALL("option.cleartags.amethyst_mode.all");
+
+        private final String translationKey;
+
+        AmethystProtectMode(String translationKey) {
             this.translationKey = translationKey;
         }
 
@@ -693,6 +710,9 @@ public final class ClearTagsConfig {
         }
         if (cropProtectMode == null) {
             cropProtectMode = CropProtectMode.HOE_ONLY;
+        }
+        if (amethystProtectMode == null) {
+            amethystProtectMode = AmethystProtectMode.OFF;
         }
         if (fishReminderMode == null) {
             fishReminderMode = FishReminderMode.OFF;

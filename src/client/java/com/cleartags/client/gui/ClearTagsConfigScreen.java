@@ -1,6 +1,7 @@
 package com.cleartags.client.gui;
 
 import com.cleartags.client.config.ClearTagsConfig;
+import com.cleartags.client.config.ClearTagsConfig.AmethystProtectMode;
 import com.cleartags.client.config.ClearTagsConfig.BreakIndicatorMode;
 import com.cleartags.client.config.ClearTagsConfig.CropProtectMode;
 import com.cleartags.client.config.ClearTagsConfig.FishReminderMode;
@@ -353,14 +354,17 @@ public class ClearTagsConfigScreen extends Screen {
     }
 
     /**
-     * Tab 4: QoLs & Farming (Crop/Tool protections, Copper scrape protection, Fish Reminder, Auto Sprint).
+     * Tab 4: QoLs & Protections
+     * - Rows 1-2: Farming protections (Crop Protection, No Break Stems, No Break Farmland, No Hoe Till)
+     * - Rows 3-4: Tool & Block protections (No Shovel Path, No Axe Strip, No Scrape Copper, Amethyst Protection)
+     * - Rows 5-6: Utilities & ESP (Fish Reminder, Auto Sprint, Particle Block ESP, Particle Blacklist)
      */
     private void initQolPage(
         ClearTagsConfig cfg,
         int leftX, int rightX, int colW, int fullW,
         int buttonH, int rowStep, int y
     ) {
-        // Row 1: Immature Crop Protection (OFF / HOE_ONLY / ALL)
+        // Row 1 (Farming): Immature Crop Protection & Anti Axe Break Stems
         this.addRenderableWidget(
             new CycleButton.Builder<CropProtectMode>(
                 mode -> Component.translatable(mode.translationKey()),
@@ -368,7 +372,7 @@ public class ClearTagsConfigScreen extends Screen {
             )
                 .withValues(CropProtectMode.values())
                 .create(
-                    leftX, y, fullW, buttonH,
+                    leftX, y, colW, buttonH,
                     Component.translatable("option.cleartags.crop_protect"),
                     (button, value) -> {
                         cfg.cropProtectMode = value;
@@ -376,24 +380,39 @@ public class ClearTagsConfigScreen extends Screen {
                     }
                 )
         );
+        addToggle(rightX, y, colW, buttonH, "option.cleartags.no_axe_break_stems", cfg.preventAxeBreakStems, v -> cfg.preventAxeBreakStems = v);
         y += rowStep;
 
-        // Row 2: Anti Hoe Break Farmland & Anti Hoe Till
+        // Row 2 (Farming): Anti Hoe Break Farmland & Anti Hoe Till
         addToggle(leftX, y, colW, buttonH, "option.cleartags.no_hoe_break_farmland", cfg.preventHoeBreakFarmland, v -> cfg.preventHoeBreakFarmland = v);
         addToggle(rightX, y, colW, buttonH, "option.cleartags.no_hoe_till", cfg.preventHoeTill, v -> cfg.preventHoeTill = v);
         y += rowStep;
 
-        // Row 3: Anti Shovel Path & Anti Axe Strip
+        // Row 3 (Tools & Blocks): Anti Shovel Path & Anti Axe Strip
         addToggle(leftX, y, colW, buttonH, "option.cleartags.no_shovel_path", cfg.preventShovelPath, v -> cfg.preventShovelPath = v);
         addToggle(rightX, y, colW, buttonH, "option.cleartags.no_axe_strip", cfg.preventAxeStrip, v -> cfg.preventAxeStrip = v);
         y += rowStep;
 
-        // Row 4: Anti Axe Break Stems & Anti Axe Scrape Copper
-        addToggle(leftX, y, colW, buttonH, "option.cleartags.no_axe_break_stems", cfg.preventAxeBreakStems, v -> cfg.preventAxeBreakStems = v);
-        addToggle(rightX, y, colW, buttonH, "option.cleartags.no_axe_scrape_copper", cfg.preventAxeScrapeCopper, v -> cfg.preventAxeScrapeCopper = v);
+        // Row 4 (Tools & Blocks): Anti Axe Scrape Copper & Amethyst Protection (OFF / BUDDING_ONLY / ALL)
+        addToggle(leftX, y, colW, buttonH, "option.cleartags.no_axe_scrape_copper", cfg.preventAxeScrapeCopper, v -> cfg.preventAxeScrapeCopper = v);
+        this.addRenderableWidget(
+            new CycleButton.Builder<AmethystProtectMode>(
+                mode -> Component.translatable(mode.translationKey()),
+                () -> cfg.amethystProtectMode
+            )
+                .withValues(AmethystProtectMode.values())
+                .create(
+                    rightX, y, colW, buttonH,
+                    Component.translatable("option.cleartags.amethyst_protect"),
+                    (button, value) -> {
+                        cfg.amethystProtectMode = value;
+                        ClearTagsConfig.save();
+                    }
+                )
+        );
         y += rowStep;
 
-        // Row 5: Fish Reminder & Auto Toggle Sprint
+        // Row 5 (Utilities): Fish Reminder & Auto Toggle Sprint
         this.addRenderableWidget(
             new CycleButton.Builder<FishReminderMode>(
                 mode -> Component.translatable(mode.translationKey()),

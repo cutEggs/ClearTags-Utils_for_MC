@@ -27,6 +27,9 @@ public abstract class MultiPlayerGameModeMixin {
     @Final
     private Minecraft minecraft;
 
+    @Shadow
+    public abstract void stopDestroyBlock();
+
     @Unique
     private VoxelShape cleartags$pendingBrokenShape;
 
@@ -52,6 +55,7 @@ public abstract class MultiPlayerGameModeMixin {
     @Inject(method = "startDestroyBlock", at = @At("HEAD"), cancellable = true)
     private void cleartags$protectBlockBreakStart(BlockPos pos, Direction face, CallbackInfoReturnable<Boolean> cir) {
         if (CropProtectionHelper.shouldBlockBreak(this.minecraft, pos)) {
+            this.stopDestroyBlock();
             cir.setReturnValue(false);
         }
     }
@@ -59,6 +63,7 @@ public abstract class MultiPlayerGameModeMixin {
     @Inject(method = "continueDestroyBlock", at = @At("HEAD"), cancellable = true)
     private void cleartags$protectBlockBreakContinue(BlockPos pos, Direction face, CallbackInfoReturnable<Boolean> cir) {
         if (CropProtectionHelper.shouldBlockBreak(this.minecraft, pos)) {
+            this.stopDestroyBlock();
             cir.setReturnValue(false);
         }
     }

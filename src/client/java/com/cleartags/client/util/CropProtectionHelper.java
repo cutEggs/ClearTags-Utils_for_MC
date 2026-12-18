@@ -1,6 +1,7 @@
 package com.cleartags.client.util;
 
 import com.cleartags.client.config.ClearTagsConfig;
+import com.cleartags.client.config.ClearTagsConfig.AmethystProtectMode;
 import com.cleartags.client.config.ClearTagsConfig.CropProtectMode;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -66,6 +67,17 @@ public final class CropProtectionHelper {
                 if (isImmatureCrop(state)) {
                     return true;
                 }
+            }
+        }
+
+        // 4. Prevent breaking budding amethyst (and optionally immature amethyst buds)
+        AmethystProtectMode amethystMode = cfg.amethystProtectMode;
+        if (amethystMode != null && amethystMode != AmethystProtectMode.OFF) {
+            if (state.is(Blocks.BUDDING_AMETHYST)) {
+                return true;
+            }
+            if (amethystMode == AmethystProtectMode.ALL && isImmatureAmethystBud(state)) {
+                return true;
             }
         }
 
@@ -146,6 +158,12 @@ public final class CropProtectionHelper {
             || state.is(Blocks.COARSE_DIRT)
             || state.is(Blocks.MYCELIUM)
             || state.is(Blocks.ROOTED_DIRT);
+    }
+
+    private static boolean isImmatureAmethystBud(BlockState state) {
+        return state.is(Blocks.SMALL_AMETHYST_BUD)
+            || state.is(Blocks.MEDIUM_AMETHYST_BUD)
+            || state.is(Blocks.LARGE_AMETHYST_BUD);
     }
 
     private static boolean isMelonOrPumpkinStem(BlockState state) {
