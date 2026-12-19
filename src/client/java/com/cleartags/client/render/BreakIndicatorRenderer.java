@@ -181,7 +181,7 @@ public final class BreakIndicatorRenderer {
     public static void renderHudThroughWalls(
         GuiGraphicsExtractor graphics,
         Minecraft mc,
-        Camera camera,
+        Vec3 camPos,
         Matrix4f viewProj
     ) {
         if (!ClearTagsConfig.get().breakIndicatorThroughWalls) return;
@@ -192,7 +192,6 @@ public final class BreakIndicatorRenderer {
         GuiRenderState guiRenderState = ((GuiGraphicsExtractorAccessor) graphics).cleartags$getGuiRenderState();
         if (guiRenderState == null) return;
 
-        Vec3 camPos = camera.position();
         if (breaks.size() > 1) {
             breaks.sort(Comparator.comparingDouble(b -> -camPos.distanceToSqr(Vec3.atCenterOf(b.pos()))));
         }

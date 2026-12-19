@@ -52,7 +52,7 @@ public final class FishReminderHelper {
     public static void renderHudAlert(
         GuiGraphicsExtractor graphics,
         Minecraft mc,
-        Camera camera,
+        Vec3 camPos,
         Matrix4f viewProj,
         float partialTick
     ) {
@@ -95,7 +95,6 @@ public final class FishReminderHelper {
 
         // Project right above the player's fishing bobber; fall back above crosshair if looking away
         FishingHook bobber = mc.player.fishing;
-        Vec3 camPos = camera.position();
         Vec3 worldPos = bobber.getPosition(partialTick).add(0.0, bobber.getBbHeight() + 0.45, 0.0);
         Vector4f clip = new Vector4f(
             (float) (worldPos.x - camPos.x),

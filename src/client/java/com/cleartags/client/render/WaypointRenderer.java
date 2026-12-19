@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix3x2fStack;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 
@@ -36,6 +37,8 @@ public final class WaypointRenderer {
 
         int guiW = graphics.guiWidth();
         int guiH = graphics.guiHeight();
+        int guiScale = Math.max(1, mc.getWindow().getGuiScale());
+        Matrix3x2fStack pose = graphics.pose();
         float crosshairX = guiW * 0.5f;
         float crosshairY = guiH * 0.5f;
         boolean onlyOnLook = ClearTagsConfig.get().waypointLabelOnlyOnLook;
@@ -64,50 +67,59 @@ public final class WaypointRenderer {
             float sy = (0.5f - clip.y / clip.w * 0.5f) * guiH;
             if (sx < -80 || sx > guiW + 80 || sy < -60 || sy > guiH + 60) continue;
 
-            int rgb = wp.colorRgb & 0xFFFFFF;
-            int ix = Math.round(sx);
-            int iy = Math.round(sy);
+            // Snap to physical display pixels so pin, beam, and pill glide smoothly without 3-4px GUI-scale stair-stepping
+            float snappedX = Math.round(sx * guiScale) / (float) guiScale;
+            float snappedY = Math.round(sy * guiScale) / (float) guiScale;
 
-            // Draw delicate 1px vertical hairline beam fading upward above the waypoint pin
+            int rgb = wp.colorRgb & 0xFFFFFF;
             int beamH = Math.max(20, Math.min(96, (int) (1600.0 / Math.max(12.0, dist))));
-            int topY = Math.max(0, iy - beamH);
+            float topY = Math.max(0.0f, snappedY - beamH);
+            int drawBeamH = Math.max(6, Math.round(snappedY - topY));
             int segments = 6;
-            int segH = Math.max(1, (iy - topY) / segments);
+            int segH = Math.max(1, drawBeamH / segments);
+
+            // Draw delicate 1px vertical hairline beam + 3x3 colored pin anchored at physical-pixel-snapped origin
+            pose.pushMatrix();
+            pose.translate(snappedX, snappedY);
             for (int s = 0; s < segments; s++) {
-                int y1 = iy - (s + 1) * segH;
-                int y2 = iy - s * segH;
+                int y1 = -(s + 1) * segH;
+                int y2 = -s * segH;
                 int alpha = Math.max(12, 110 - s * 17);
                 int beamCol = (alpha << 24) | rgb;
-                graphics.fill(ix, Math.max(0, y1), ix + 1, Math.min(guiH, y2), beamCol);
+                graphics.fill(0, y1, 1, y2, beamCol);
             }
+            graphics.fill(-2, -2, 3, 3, 0x88090D14);
+            graphics.fill(-1, -1, 2, 2, 0xFF000000 | rgb);
+            pose.popMatrix();
 
             // Crosshair proximity check (within 26px of pin OR within 14px horizontally along the beam)
             float cdx = sx - crosshairX;
             float cdy = sy - crosshairY;
             boolean focused = (cdx * cdx + cdy * cdy <= 26.0f * 26.0f)
-                || (Math.abs(cdx) <= 14.0f && crosshairY >= topY - 4 && crosshairY <= iy + 6);
-
-            // Minimal crisp 3x3 colored pin with subtle dark shadow (no bulky white focus box)
-            graphics.fill(ix - 2, iy - 2, ix + 3, iy + 3, 0x88090D14);
-            graphics.fill(ix - 1, iy - 1, ix + 2, iy + 2, 0xFF000000 | rgb);
+                || (Math.abs(cdx) <= 14.0f && crosshairY >= topY - 4.0f && crosshairY <= snappedY + 6.0f);
 
             if (onlyOnLook && !focused && !wp.deathPoint) {
                 continue;
             }
 
-            // Glass pill label cleanly above the pin
+            // Glass pill label cleanly above the pin (physical-pixel snapped for butter-smooth motion)
             String prefix = wp.deathPoint ? "\u2620 " : "";
             String label = prefix + wp.name + " (" + Math.round(dist) + "m)";
             int tw = font.width(label);
             int pillW = tw + 8;
             int pillH = font.lineHeight + 5;
-            int px = Math.max(4, Math.min(guiW - pillW - 4, ix - pillW / 2));
-            int py = Math.max(4, Math.min(guiH - pillH - 4, iy - pillH - 6));
+            float clampedPx = Math.max(4.0f, Math.min(guiW - pillW - 4.0f, snappedX - pillW * 0.5f));
+            float clampedPy = Math.max(4.0f, Math.min(guiH - pillH - 4.0f, snappedY - pillH - 6.0f));
+            float pillX = Math.round(clampedPx * guiScale) / (float) guiScale;
+            float pillY = Math.round(clampedPy * guiScale) / (float) guiScale;
 
-            graphics.fill(px, py, px + pillW, py + pillH, 0xC80A0F17);
-            graphics.fill(px, py, px + 2, py + pillH, 0xFF000000 | rgb);
-            graphics.outline(px, py, pillW, pillH, 0xCC000000 | rgb);
-            graphics.text(font, label, px + 5, py + 3, wp.deathPoint ? 0xFFFF6666 : 0xFFFFFFFF, true);
+            pose.pushMatrix();
+            pose.translate(pillX, pillY);
+            graphics.fill(0, 0, pillW, pillH, 0xC80A0F17);
+            graphics.fill(0, 0, 2, pillH, 0xFF000000 | rgb);
+            graphics.outline(0, 0, pillW, pillH, 0xCC000000 | rgb);
+            graphics.text(font, label, 5, 3, wp.deathPoint ? 0xFFFF6666 : 0xFFFFFFFF, true);
+            pose.popMatrix();
         }
     }
 }

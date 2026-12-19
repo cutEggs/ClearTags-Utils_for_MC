@@ -123,7 +123,7 @@ public final class ItemEspRenderer {
     public static void renderHudOverlay(
         GuiGraphicsExtractor graphics,
         Minecraft mc,
-        Camera camera,
+        Vec3 camPos,
         Matrix4f viewProj,
         float partialTick
     ) {
@@ -138,7 +138,6 @@ public final class ItemEspRenderer {
 
         if (!drawHitbox && !drawLabels) return;
 
-        Vec3 camPos = camera.position();
         List<ItemEntity> items = new ArrayList<>();
         for (Entity entity : mc.level.entitiesForRendering()) {
             if (!(entity instanceof ItemEntity item) || item.isRemoved()) continue;
@@ -184,7 +183,8 @@ public final class ItemEspRenderer {
         // 2. Compact 2D item name + count labels
         if (drawLabels) {
             Font font = mc.font;
-            float baseScale = 0.72f * (2.0f / Math.max(1, mc.getWindow().getGuiScale()));
+            int guiScale = Math.max(1, mc.getWindow().getGuiScale());
+            float baseScale = 0.72f * (2.0f / guiScale);
 
             for (ItemEntity item : items) {
                 if (item.distanceToSqr(camPos) > MAX_LABEL_DIST_SQ) continue;
@@ -210,9 +210,11 @@ public final class ItemEspRenderer {
                 int boxW = textW + padX * 2;
                 int boxH = font.lineHeight + padY * 2;
 
+                float snappedX = Math.round(screen.x * guiScale) / (float) guiScale;
+                float snappedY = Math.round(screen.y * guiScale) / (float) guiScale;
                 Matrix3x2fStack pose = graphics.pose();
                 pose.pushMatrix();
-                pose.translate(screen.x, screen.y);
+                pose.translate(snappedX, snappedY);
                 pose.scale(baseScale, baseScale);
 
                 int bx = -boxW / 2;

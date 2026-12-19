@@ -51,6 +51,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix3x2fStack;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.slf4j.Logger;
@@ -794,6 +795,8 @@ public final class ChestSearchManager {
         int guiH = graphics.guiHeight();
         float pxPerGuiX = (float) mc.getWindow().getWidth() / Math.max(1, guiW);
         float pxPerGuiY = (float) mc.getWindow().getHeight() / Math.max(1, guiH);
+        int guiScale = Math.max(1, mc.getWindow().getGuiScale());
+        Matrix3x2fStack pose = graphics.pose();
         Font font = mc.font;
 
         for (SearchResult res : matches) {
@@ -806,7 +809,7 @@ public final class ChestSearchManager {
                 pxPerGuiX, pxPerGuiY, 1.15f, strokeCol, fillCol
             );
 
-            // Draw compact count & distance pill centered on the chest
+            // Draw compact count & distance pill snapped to physical display pixels (zero GUI-scale stair-step jitter)
             Vec3 center = box.getCenter();
             Vector4f clip = new Vector4f(
                 (float) (center.x - camPos.x),
@@ -820,11 +823,16 @@ public final class ChestSearchManager {
                 if (sx >= -40 && sx <= guiW + 40 && sy >= -20 && sy <= guiH + 20) {
                     String tag = res.totalMatchingItems() + "x (" + Math.round(res.distance()) + "m)";
                     int tw = font.width(tag);
-                    int ix = Math.round(sx - tw * 0.5f);
-                    int iy = Math.round(sy - font.lineHeight * 0.5f);
-                    graphics.fill(ix - 3, iy - 2, ix + tw + 3, iy + font.lineHeight + 1, 0xBB09111B);
-                    graphics.outline(ix - 3, iy - 2, tw + 6, font.lineHeight + 3, strokeCol);
-                    graphics.text(font, tag, ix, iy, textCol, true);
+                    float snappedX = Math.round(sx * guiScale) / (float) guiScale;
+                    float snappedY = Math.round(sy * guiScale) / (float) guiScale;
+                    int lx = -tw / 2;
+                    int ly = -font.lineHeight / 2;
+                    pose.pushMatrix();
+                    pose.translate(snappedX, snappedY);
+                    graphics.fill(lx - 3, ly - 2, lx + tw + 3, ly + font.lineHeight + 1, 0xBB09111B);
+                    graphics.outline(lx - 3, ly - 2, tw + 6, font.lineHeight + 3, strokeCol);
+                    graphics.text(font, tag, lx, ly, textCol, true);
+                    pose.popMatrix();
                 }
             }
         }

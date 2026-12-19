@@ -100,13 +100,13 @@ public final class NametagHudRenderer {
         final float worldTick = worldPartialTick;
 
         // Draw wall-piercing break indicators, particle block X-Ray, block searcher X-Ray, chest search boxes, waypoints, dropped item ESP, and fishing bite alert independently of player overlays
-        BreakIndicatorRenderer.renderHudThroughWalls(graphics, mc, camera, VIEW_PROJ_MATRIX);
+        BreakIndicatorRenderer.renderHudThroughWalls(graphics, mc, camPos, VIEW_PROJ_MATRIX);
         ParticleBlockEspRenderer.renderHudThroughWalls(graphics, mc, camPos, VIEW_PROJ_MATRIX);
         BlockSearcherRenderer.renderHudThroughWalls(graphics, mc, camPos, VIEW_PROJ_MATRIX);
         ChestSearchManager.renderHudOverlay(graphics, mc, camPos, VIEW_PROJ_MATRIX);
         WaypointRenderer.renderHudOverlay(graphics, mc, camPos, VIEW_PROJ_MATRIX);
-        ItemEspRenderer.renderHudOverlay(graphics, mc, camera, VIEW_PROJ_MATRIX, worldTick);
-        FishReminderHelper.renderHudAlert(graphics, mc, camera, VIEW_PROJ_MATRIX, worldTick);
+        ItemEspRenderer.renderHudOverlay(graphics, mc, camPos, VIEW_PROJ_MATRIX, worldTick);
+        FishReminderHelper.renderHudAlert(graphics, mc, camPos, VIEW_PROJ_MATRIX, worldTick);
 
         boolean drawPlayerEspHud = PlayerEspRenderer.isHudModeActive();
         boolean drawAnyTracer = config.showTracers || config.showFriendTracers;
