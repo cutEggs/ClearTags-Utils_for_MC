@@ -221,6 +221,7 @@
   "option.cleartags.block_search.normal": "Normal",
   "option.cleartags.block_search.xray": "X-Ray",
   "option.cleartags.waypoints": "Waypoints",
+  "option.cleartags.waypoint_look_only": "Show Waypoint Name on Crosshair",
   "option.cleartags.death_marker": "Auto Death Marker",
   "option.cleartags.mini_hud": "Mini HUD Overlay",
   "option.cleartags.hud_snap": "HUD Grid Snap",

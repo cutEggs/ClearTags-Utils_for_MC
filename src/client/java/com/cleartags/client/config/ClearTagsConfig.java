@@ -98,6 +98,7 @@ public final class ClearTagsConfig {
     public BlockSearchMode blockSearchMode = BlockSearchMode.OFF;
     public List<BlockSearchEntry> blockSearchTargets = null;
     public boolean waypointsEnabled = true;
+    public boolean waypointLabelOnlyOnLook = true;
     public boolean deathMarkerEnabled = true;
     public List<Waypoint> waypoints = null;
     public List<ChatKeywordRule> chatKeywordRules = null;

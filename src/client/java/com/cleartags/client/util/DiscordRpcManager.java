@@ -542,7 +542,7 @@ public final class DiscordRpcManager {
         return FabricLoader.getInstance()
             .getModContainer("cleartags")
             .map(c -> c.getMetadata().getVersion().getFriendlyString())
-            .orElse("1.1.0a");
+            .orElse("1.1.0b");
     }
 
     private static String getMinecraftVersion() {

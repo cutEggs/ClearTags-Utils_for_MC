@@ -48,7 +48,7 @@ import java.util.function.Supplier;
  * - Smooth scrollable right content pane with section headers, custom toggle pills, cycle badges, sliders, and action buttons
  */
 public class ClearTagsConfigScreen extends Screen {
-    private static final String VERSION_LABEL = "v1.1.0a";
+    private static final String VERSION_LABEL = "v1.1.0b";
     private static final int HEADER_H = 30;
     private static final int FOOTER_H = 22;
     private static final int SIDEBAR_W = 116;
@@ -313,6 +313,7 @@ public class ClearTagsConfigScreen extends Screen {
 
                 out.add(new SectionRow(tr("section.cleartags.world_waypoints")));
                 out.add(toggle("option.cleartags.waypoints", "waypoints markers beacon", () -> cfg.waypointsEnabled, v -> cfg.waypointsEnabled = v));
+                out.add(toggle("option.cleartags.waypoint_look_only", "waypoint nametag crosshair look focus", () -> cfg.waypointLabelOnlyOnLook, v -> cfg.waypointLabelOnlyOnLook = v));
                 out.add(toggle("option.cleartags.death_marker", "death marker auto point", () -> cfg.deathMarkerEnabled, v -> cfg.deathMarkerEnabled = v));
                 out.add(action("button.cleartags.edit_waypoints", "waypoint list manager edit", () -> tr("button.cleartags.edit_with_count", cfg.waypoints.size()), () -> openSub(new WaypointListScreen(this))));
                 out.add(action("button.cleartags.copy_my_coords", "copy coordinates xyz", () -> tr("button.cleartags.copy_short"), () -> {

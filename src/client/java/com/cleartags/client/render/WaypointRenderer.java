@@ -36,6 +36,9 @@ public final class WaypointRenderer {
 
         int guiW = graphics.guiWidth();
         int guiH = graphics.guiHeight();
+        float crosshairX = guiW * 0.5f;
+        float crosshairY = guiH * 0.5f;
+        boolean onlyOnLook = ClearTagsConfig.get().waypointLabelOnlyOnLook;
         Font font = mc.font;
 
         for (Waypoint wp : waypoints) {
@@ -65,22 +68,32 @@ public final class WaypointRenderer {
             int ix = Math.round(sx);
             int iy = Math.round(sy);
 
-            // Draw subtle vertical beam fading upward above the waypoint pin
-            int beamH = Math.max(24, Math.min(110, (int) (1800.0 / Math.max(12.0, dist))));
+            // Draw delicate 1px vertical hairline beam fading upward above the waypoint pin
+            int beamH = Math.max(20, Math.min(96, (int) (1600.0 / Math.max(12.0, dist))));
             int topY = Math.max(0, iy - beamH);
             int segments = 6;
             int segH = Math.max(1, (iy - topY) / segments);
             for (int s = 0; s < segments; s++) {
                 int y1 = iy - (s + 1) * segH;
                 int y2 = iy - s * segH;
-                int alpha = Math.max(14, 120 - s * 18);
+                int alpha = Math.max(12, 110 - s * 17);
                 int beamCol = (alpha << 24) | rgb;
-                graphics.fill(ix - 1, Math.max(0, y1), ix + 1, Math.min(guiH, y2), beamCol);
+                graphics.fill(ix, Math.max(0, y1), ix + 1, Math.min(guiH, y2), beamCol);
             }
 
-            // Crisp diamond/square marker pin at exact projected block point
-            graphics.fill(ix - 3, iy - 3, ix + 4, iy + 4, 0xCC090D14);
-            graphics.fill(ix - 2, iy - 2, ix + 3, iy + 3, 0xFF000000 | rgb);
+            // Crosshair proximity check (within 26px of pin OR within 14px horizontally along the beam)
+            float cdx = sx - crosshairX;
+            float cdy = sy - crosshairY;
+            boolean focused = (cdx * cdx + cdy * cdy <= 26.0f * 26.0f)
+                || (Math.abs(cdx) <= 14.0f && crosshairY >= topY - 4 && crosshairY <= iy + 6);
+
+            // Minimal crisp 3x3 colored pin with subtle dark shadow (no bulky white focus box)
+            graphics.fill(ix - 2, iy - 2, ix + 3, iy + 3, 0x88090D14);
+            graphics.fill(ix - 1, iy - 1, ix + 2, iy + 2, 0xFF000000 | rgb);
+
+            if (onlyOnLook && !focused && !wp.deathPoint) {
+                continue;
+            }
 
             // Glass pill label cleanly above the pin
             String prefix = wp.deathPoint ? "\u2620 " : "";

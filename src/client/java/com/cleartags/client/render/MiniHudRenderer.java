@@ -239,7 +239,7 @@ public final class MiniHudRenderer {
         int armorTopY = computeHotbarArmorTopY(mc, guiH);
         boolean survival = mc.gameMode != null && mc.gameMode.canHurtPlayer();
         int vanillaItemNameY = survival ? (guiH - 59) : (guiH - 45);
-        int desiredItemNameY = armorTopY - 12;
+        int desiredItemNameY = armorTopY - 9;
         return Math.max(0, vanillaItemNameY - desiredItemNameY);
     }
 
@@ -300,11 +300,11 @@ public final class MiniHudRenderer {
         for (ItemStack st : rows) {
             int max = Math.max(1, st.getMaxDamage());
             int rem = Math.max(0, max - st.getDamageValue());
-            int pct = Math.max(0, Math.min(100, (int) Math.round((rem * 100.0) / max)));
+            float ratio = Math.max(0.0f, Math.min(1.0f, rem / (float) max));
+            int pct = Math.max(0, Math.min(100, (int) Math.round(ratio * 100.0f)));
             String txt = rem + " (" + pct + "%)";
             labels.add(txt);
-            int rgb = pct <= 15 ? 0xFF5555 : (pct <= 40 ? 0xFFFF55 : 0x55FF88);
-            colors.add(rgb);
+            colors.add(durabilityGradientRgb(ratio));
             maxTextW = Math.max(maxTextW, font.width(txt));
         }
 
@@ -392,14 +392,15 @@ public final class MiniHudRenderer {
             if (st.isDamageableItem() && st.getMaxDamage() > 0) {
                 int max = st.getMaxDamage();
                 int rem = Math.max(0, max - st.getDamageValue());
-                int pct = Math.max(0, Math.min(100, (int) Math.round((rem * 100.0) / max)));
+                float ratio = Math.max(0.0f, Math.min(1.0f, rem / (float) max));
+                int pct = Math.max(0, Math.min(100, (int) Math.round(ratio * 100.0f)));
                 String pctText = pct + "%";
-                int rgb = pct <= 15 ? 0xFF5555 : (pct <= 40 ? 0xFFFF55 : 0x55FF88);
+                int rgb = durabilityGradientRgb(ratio);
 
                 float centerX = colX + slotW * 0.5f;
                 int tw = font.width(pctText);
                 pose.pushMatrix();
-                pose.translate(centerX, y + 0.5f);
+                pose.translate(centerX, y + 3.0f);
                 pose.scale(textScale, textScale);
                 graphics.text(font, pctText, Math.round(-tw * 0.5f), 0, alpha | rgb, true);
                 pose.popMatrix();
@@ -601,6 +602,13 @@ public final class MiniHudRenderer {
             case 5 -> "V";
             default -> String.valueOf(n);
         };
+    }
+
+    private static int durabilityGradientRgb(float ratio) {
+        // Smooth vivid Green (100%) -> Yellow (50%) -> Orange -> Red (0%), matching vanilla durability hue curve
+        float clamped = Math.max(0.0f, Math.min(1.0f, ratio));
+        float hue = clamped / 3.0f;
+        return java.awt.Color.HSBtoRGB(hue, 0.78f, 1.0f) & 0xFFFFFF;
     }
 
     private static int brightenForDarkBg(int rgb) {

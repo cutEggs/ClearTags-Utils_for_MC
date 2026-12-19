@@ -221,6 +221,7 @@
   "option.cleartags.block_search.normal": "一般",
   "option.cleartags.block_search.xray": "X-Ray 穿牆",
   "option.cleartags.waypoints": "3D 標記點顯示",
+  "option.cleartags.waypoint_look_only": "準心對到才顯示標記名稱",
   "option.cleartags.death_marker": "自動死亡點標記",
   "option.cleartags.mini_hud": "啟用 Mini HUD 資訊面板",
   "option.cleartags.hud_snap": "HUD 網格對齊",
