@@ -35,10 +35,11 @@ public abstract class ClientPacketListenerMixin {
         ParticleBlockEspRenderer.endServerParticlePacket();
     }
 
-    @Inject(method = "handleSetTime", at = @At("HEAD"))
+    @Inject(method = "handleSetTime", at = @At("TAIL"))
     private void cleartags$onSetTime(ClientboundSetTimePacket packet, CallbackInfo ci) {
         if (packet != null) {
-            TpsTracker.onTimePacket(packet.gameTime());
+            boolean pureGameTimeSync = packet.clockUpdates() == null || packet.clockUpdates().isEmpty();
+            TpsTracker.onTimePacket(packet.gameTime(), pureGameTimeSync);
         }
     }
 

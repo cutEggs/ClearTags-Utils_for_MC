@@ -32,13 +32,19 @@ public final class TpsTracker {
         hasWorldSeed = true;
     }
 
-    public static void onTimePacket(long gameTime) {
+    public static void onTimePacket(long gameTime, boolean pureGameTimeSync) {
         long now = System.currentTimeMillis();
         lastPacketMs = now;
+        if (!pureGameTimeSync) {
+            return;
+        }
         if (lastGameTime >= 0L && lastTimeUpdateMs > 0L) {
             long tickDelta = gameTime - lastGameTime;
+            if (tickDelta == 0L) {
+                return;
+            }
             long msDelta = now - lastTimeUpdateMs;
-            if (tickDelta > 0L && tickDelta < 600L && msDelta >= 250L && msDelta < 15_000L) {
+            if (tickDelta > 0L && tickDelta < 600L && msDelta >= 500L && msDelta < 15_000L) {
                 double tps = Math.max(0.0, Math.min(20.0, (tickDelta * 1000.0) / msDelta));
                 tpsSamples[sampleIndex] = tps;
                 sampleIndex = (sampleIndex + 1) % SAMPLE_SIZE;
