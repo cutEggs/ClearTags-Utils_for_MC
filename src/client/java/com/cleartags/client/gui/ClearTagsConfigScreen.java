@@ -5,6 +5,7 @@ import com.cleartags.client.config.ClearTagsConfig.AmethystProtectMode;
 import com.cleartags.client.config.ClearTagsConfig.ArmorHudStyle;
 import com.cleartags.client.config.ClearTagsConfig.BlockSearchMode;
 import com.cleartags.client.config.ClearTagsConfig.BreakIndicatorMode;
+import com.cleartags.client.config.ClearTagsConfig.ChestAutoPruneMode;
 import com.cleartags.client.config.ClearTagsConfig.CropProtectMode;
 import com.cleartags.client.config.ClearTagsConfig.FishReminderMode;
 import com.cleartags.client.config.ClearTagsConfig.HoverHighlightMode;
@@ -275,6 +276,43 @@ public class ClearTagsConfigScreen extends Screen {
                 // Search & World
                 out.add(new SectionRow(tr("section.cleartags.world_storage")));
                 out.add(toggle("option.cleartags.chest_search", "chest container search highlight cache", () -> cfg.chestSearchEnabled, v -> cfg.chestSearchEnabled = v));
+                out.add(cycle(
+                    "option.cleartags.chest_auto_prune", "vanished chest removal auto prune anti xray insight range",
+                    ChestAutoPruneMode.values(), () -> cfg.chestAutoPruneMode,
+                    v -> {
+                        cfg.chestAutoPruneMode = v;
+                        cfg.chestAutoPrune = (v != ChestAutoPruneMode.OFF);
+                    },
+                    m -> tr(m.translationKey()),
+                    m -> m != ChestAutoPruneMode.OFF
+                ));
+                out.add(slider(
+                    () -> tr("option.cleartags.chest_prune_range"),
+                    "vanished chest removal range distance sight blocks",
+                    () -> {
+                        if (cfg.chestAutoPruneMode == ChestAutoPruneMode.IN_SIGHT) {
+                            return (double) (cfg.chestAutoPruneSightRange - ClearTagsConfig.MIN_CHEST_SIGHT_RANGE)
+                                / (ClearTagsConfig.MAX_CHEST_SIGHT_RANGE - ClearTagsConfig.MIN_CHEST_SIGHT_RANGE);
+                        }
+                        return (double) (cfg.chestAutoPruneRange - ClearTagsConfig.MIN_CHEST_PRUNE_RANGE)
+                            / (ClearTagsConfig.MAX_CHEST_PRUNE_RANGE - ClearTagsConfig.MIN_CHEST_PRUNE_RANGE);
+                    },
+                    norm -> {
+                        if (cfg.chestAutoPruneMode == ChestAutoPruneMode.IN_SIGHT) {
+                            int raw = ClearTagsConfig.MIN_CHEST_SIGHT_RANGE
+                                + (int) Math.round(norm * (ClearTagsConfig.MAX_CHEST_SIGHT_RANGE - ClearTagsConfig.MIN_CHEST_SIGHT_RANGE));
+                            cfg.chestAutoPruneSightRange = Math.max(ClearTagsConfig.MIN_CHEST_SIGHT_RANGE, Math.min(ClearTagsConfig.MAX_CHEST_SIGHT_RANGE, raw));
+                        } else {
+                            int raw = ClearTagsConfig.MIN_CHEST_PRUNE_RANGE
+                                + (int) Math.round(norm * (ClearTagsConfig.MAX_CHEST_PRUNE_RANGE - ClearTagsConfig.MIN_CHEST_PRUNE_RANGE));
+                            cfg.chestAutoPruneRange = Math.max(ClearTagsConfig.MIN_CHEST_PRUNE_RANGE, Math.min(ClearTagsConfig.MAX_CHEST_PRUNE_RANGE, Math.round(raw / 4.0f) * 4));
+                        }
+                    },
+                    () -> cfg.chestAutoPruneMode == ChestAutoPruneMode.IN_SIGHT
+                        ? (cfg.chestAutoPruneSightRange + "m")
+                        : (cfg.chestAutoPruneRange + "m"),
+                    () -> cfg.chestAutoPruneMode != ChestAutoPruneMode.OFF
+                ));
                 out.add(action("button.cleartags.open_chest_search", "search chests warehouse global", () -> tr("button.cleartags.open_with_count", ChestSearchManager.getCachedCount()), () -> openSub(new ChestSearchScreen(this))));
                 out.add(cycle(
                     "option.cleartags.hover_highlight", "hover same item highlight duplicate strict nbt",

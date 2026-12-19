@@ -3,13 +3,17 @@ package com.cleartags.client.gui;
 import com.cleartags.client.util.ChestSearchManager;
 import com.cleartags.client.util.ChestSearchManager.CachedContainer;
 import com.cleartags.client.util.ChestSearchManager.SearchResult;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -26,6 +30,7 @@ public class ChestSearchScreen extends Screen {
     private EditBox searchBox;
     private int page = 0;
     private boolean confirmClearCache = false;
+    private long lastSearchClickMs = 0L;
     private int panelLeft;
     private int panelWidth;
     private int listTop;
@@ -49,7 +54,7 @@ public class ChestSearchScreen extends Screen {
             Component.translatable("field.cleartags.chest_search_global")
         ));
         this.searchBox.setMaxLength(64);
-        this.searchBox.setHint(Component.translatable("field.cleartags.chest_search_global"));
+        applySearchStyle();
         this.searchBox.setValue(ChestSearchManager.getQuery());
         this.searchBox.setResponder(val -> {
             ChestSearchManager.setQuery(val);
@@ -111,6 +116,40 @@ public class ChestSearchScreen extends Screen {
         nextBtn.active = page + 1 < totalPages;
     }
 
+    private void applySearchStyle() {
+        if (this.searchBox == null) return;
+        boolean exact = ChestSearchManager.isExactMatch();
+        this.searchBox.setTextColor(exact ? 0xFFFFDD55 : 0xFFE0E0E0);
+        this.searchBox.setHint(Component.translatable(exact ? "field.cleartags.chest_search_global_exact" : "field.cleartags.chest_search_global"));
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean isDoubleClick) {
+        if (this.searchBox != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            double mx = event.x();
+            double my = event.y();
+            if (mx >= this.searchBox.getX() && mx <= this.searchBox.getX() + this.searchBox.getWidth()
+                && my >= this.searchBox.getY() && my <= this.searchBox.getY() + this.searchBox.getHeight()) {
+                long now = System.currentTimeMillis();
+                if (isDoubleClick || (now - lastSearchClickMs) <= 320L) {
+                    lastSearchClickMs = 0L;
+                    ChestSearchManager.toggleExactMatch();
+                    applySearchStyle();
+                    this.page = 0;
+                    refreshResults();
+                    if (this.minecraft != null) {
+                        this.minecraft.getSoundManager().play(
+                            SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), ChestSearchManager.isExactMatch() ? 1.25f : 0.9f)
+                        );
+                    }
+                } else {
+                    lastSearchClickMs = now;
+                }
+            }
+        }
+        return super.mouseClicked(event, isDoubleClick);
+    }
+
     private void refreshResults() {
         if (this.minecraft != null && ChestSearchManager.hasActiveQuery()) {
             this.results = ChestSearchManager.findMatchingContainers(this.minecraft, ChestSearchManager.getQuery());
@@ -166,6 +205,13 @@ public class ChestSearchScreen extends Screen {
         }
 
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        if (this.searchBox != null && ChestSearchManager.isExactMatch()) {
+            graphics.outline(
+                this.searchBox.getX() - 1, this.searchBox.getY() - 1,
+                this.searchBox.getWidth() + 2, this.searchBox.getHeight() + 2,
+                0xFFFFCC33
+            );
+        }
         graphics.centeredText(this.font, this.title, this.width / 2, Math.max(8, cardTop - 14), 0xFFFFFFFF);
     }
 

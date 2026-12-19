@@ -13,8 +13,11 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
@@ -51,6 +54,9 @@ public abstract class AbstractContainerScreenMixin extends Screen {
     @Nullable
     private Button cleartags$clearSearchBtn;
 
+    @Unique
+    private long cleartags$lastSearchClickMs = 0L;
+
     protected AbstractContainerScreenMixin(Component title) {
         super(title);
     }
@@ -81,8 +87,8 @@ public abstract class AbstractContainerScreenMixin extends Screen {
 
         EditBox box = new EditBox(this.font, bx, by, boxW, boxH, Component.translatable("field.cleartags.chest_search"));
         box.setMaxLength(48);
-        box.setHint(Component.translatable("field.cleartags.chest_search"));
         box.setValue(ChestSearchManager.getQuery());
+        cleartags$applySearchBoxStyle(box);
         box.setResponder(val -> {
             ChestSearchManager.setQuery(val);
             if (this.cleartags$clearSearchBtn != null) {
@@ -101,6 +107,51 @@ public abstract class AbstractContainerScreenMixin extends Screen {
         }).bounds(bx + boxW + 2, by, clearW, boxH).build();
         clearBtn.visible = ChestSearchManager.hasActiveQuery();
         this.cleartags$clearSearchBtn = this.addRenderableWidget(clearBtn);
+    }
+
+    @Unique
+    private static void cleartags$applySearchBoxStyle(EditBox box) {
+        boolean exact = ChestSearchManager.isExactMatch();
+        box.setTextColor(exact ? 0xFFFFDD55 : 0xFFE0E0E0);
+        box.setHint(Component.translatable(exact ? "field.cleartags.chest_search_exact" : "field.cleartags.chest_search"));
+    }
+
+    @Inject(method = "mouseClicked", at = @At("HEAD"))
+    private void cleartags$onSearchBoxDoubleClick(MouseButtonEvent event, boolean isDoubleClick, CallbackInfoReturnable<Boolean> cir) {
+        if (this.cleartags$searchBox == null || event.button() != InputConstants.MOUSE_BUTTON_LEFT) return;
+        double mx = event.x();
+        double my = event.y();
+        if (mx >= this.cleartags$searchBox.getX()
+            && mx <= this.cleartags$searchBox.getX() + this.cleartags$searchBox.getWidth()
+            && my >= this.cleartags$searchBox.getY()
+            && my <= this.cleartags$searchBox.getY() + this.cleartags$searchBox.getHeight()) {
+            long now = System.currentTimeMillis();
+            if (isDoubleClick || (now - this.cleartags$lastSearchClickMs) <= 320L) {
+                this.cleartags$lastSearchClickMs = 0L;
+                ChestSearchManager.toggleExactMatch();
+                cleartags$applySearchBoxStyle(this.cleartags$searchBox);
+                if (this.minecraft != null) {
+                    this.minecraft.getSoundManager().play(
+                        SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), ChestSearchManager.isExactMatch() ? 1.25f : 0.9f)
+                    );
+                }
+            } else {
+                this.cleartags$lastSearchClickMs = now;
+            }
+        }
+    }
+
+    @Inject(method = "extractRenderState", at = @At("TAIL"))
+    private void cleartags$renderExactSearchBorder(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
+        if (this.cleartags$searchBox != null && ChestSearchManager.isExactMatch()) {
+            graphics.outline(
+                this.cleartags$searchBox.getX() - 1,
+                this.cleartags$searchBox.getY() - 1,
+                this.cleartags$searchBox.getWidth() + 2,
+                this.cleartags$searchBox.getHeight() + 2,
+                0xFFFFCC33
+            );
+        }
     }
 
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
@@ -131,8 +182,9 @@ public abstract class AbstractContainerScreenMixin extends Screen {
         // 1. Active Chest Search query takes priority (skipped on Creative screen)
         if (!cleartags$isCreativeScreen() && cfg.chestSearchEnabled && ChestSearchManager.hasActiveQuery()) {
             if (ChestSearchManager.matchesItemStack(stack, ChestSearchManager.getQuery())) {
-                graphics.fill(slot.x, slot.y, slot.x + 16, slot.y + 16, 0x5500E5FF);
-                graphics.outline(slot.x - 1, slot.y - 1, 18, 18, 0xFF55FFFF);
+                boolean exact = ChestSearchManager.isExactMatch();
+                graphics.fill(slot.x, slot.y, slot.x + 16, slot.y + 16, exact ? 0x55FFCC33 : 0x5500E5FF);
+                graphics.outline(slot.x - 1, slot.y - 1, 18, 18, exact ? 0xFFFFDD55 : 0xFF55FFFF);
             } else {
                 graphics.fill(slot.x, slot.y, slot.x + 16, slot.y + 16, 0x99000000);
             }

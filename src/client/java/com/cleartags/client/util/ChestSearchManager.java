@@ -1,6 +1,7 @@
 package com.cleartags.client.util;
 
 import com.cleartags.client.config.ClearTagsConfig;
+import com.cleartags.client.config.ClearTagsConfig.ChestAutoPruneMode;
 import com.cleartags.client.mixin.GuiGraphicsExtractorAccessor;
 import com.cleartags.client.render.ItemEspRenderer;
 import com.google.gson.reflect.TypeToken;
@@ -30,6 +31,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Block;
@@ -45,6 +47,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -76,10 +80,14 @@ public final class ChestSearchManager {
     private static final int MAX_STORED_CONTAINERS = 1500;
     private static final long INTERACT_WINDOW_MS = 3000L;
     private static final double MAX_RENDER_DIST_SQ = 96.0 * 96.0;
+    // Require 4 consecutive 1-second checks (~4s) before pruning so delayed Anti-XRay reveal packets never wipe real chests
+    private static final int PRUNE_CONFIRM_STRIKES = 4;
 
     private static String activeQuery = "";
+    private static boolean exactMatchMode = false;
     private static String loadedWorldKey = "";
     private static final Map<String, CachedContainer> containers = new LinkedHashMap<>();
+    private static final Map<String, Integer> vanishedStrikes = new java.util.HashMap<>();
     private static boolean dirty = false;
 
     // Last right-clicked container: for double chests, firstHalf = ChestType.RIGHT (slots 0..26), secondHalf = ChestType.LEFT (slots 27..53)
@@ -103,14 +111,16 @@ public final class ChestSearchManager {
         public String id = "";
         public String name = "";
         public String searchText = "";
+        public List<String> innerExactNames = null;
         public int count = 1;
 
         public CachedItem() {}
 
-        public CachedItem(String id, String name, String searchText, int count) {
+        public CachedItem(String id, String name, String searchText, List<String> innerExactNames, int count) {
             this.id = id;
             this.name = name;
             this.searchText = searchText;
+            this.innerExactNames = innerExactNames;
             this.count = count;
         }
     }
@@ -161,6 +171,15 @@ public final class ChestSearchManager {
         return activeQuery != null && !activeQuery.isBlank();
     }
 
+    public static boolean isExactMatch() {
+        return exactMatchMode;
+    }
+
+    public static boolean toggleExactMatch() {
+        exactMatchMode = !exactMatchMode;
+        return exactMatchMode;
+    }
+
     public static int getCachedCount() {
         return containers.size();
     }
@@ -168,6 +187,7 @@ public final class ChestSearchManager {
     public static void clearWorldCache(Minecraft mc) {
         ensureLoadedForWorld(mc);
         containers.clear();
+        vanishedStrikes.clear();
         dirty = true;
         saveIfDirty();
     }
@@ -200,15 +220,18 @@ public final class ChestSearchManager {
             saveIfDirty();
         }
 
-        // Auto-prune vanished containers whenever their chunk is loaded (~1x/sec)
-        if (ClearTagsConfig.get().chestSearchEnabled && mc.player.tickCount % 20 == 0) {
-            pruneVanishedContainers(mc);
+        // Auto-prune vanished containers according to selected ChestAutoPruneMode (~1x/sec)
+        ClearTagsConfig cfg = ClearTagsConfig.get();
+        if (cfg.chestSearchEnabled && cfg.chestAutoPruneMode != ChestAutoPruneMode.OFF && mc.player.tickCount % 20 == 0) {
+            pruneVanishedContainers(mc, cfg.chestAutoPruneMode);
         }
     }
 
-    private static void pruneVanishedContainers(Minecraft mc) {
-        if (mc == null || mc.level == null || containers.isEmpty()) return;
+    private static void pruneVanishedContainers(Minecraft mc, ChestAutoPruneMode mode) {
+        if (mc == null || mc.level == null || mc.player == null || containers.isEmpty() || mode == ChestAutoPruneMode.OFF) return;
         String dim = mc.level.dimension().identifier().toString();
+        Vec3 eyePos = mc.player.getEyePosition();
+        Vec3 lookVec = mc.player.getViewVector(1.0f);
         boolean removedAny = false;
 
         Iterator<Map.Entry<String, CachedContainer>> it = containers.entrySet().iterator();
@@ -216,15 +239,22 @@ public final class ChestSearchManager {
             CachedContainer c = it.next().getValue();
             if (c == null || !dim.equals(c.dimension)) continue;
 
-            if (isLoadedAndNotContainer(mc, c.x, c.y, c.z)) {
-                it.remove();
-                removedAny = true;
-                continue;
-            }
-            // Handle legacy double-chest entries where one half was broken while offline
-            if (c.hasPartner && isLoadedAndNotContainer(mc, c.px, c.py, c.pz)) {
-                it.remove();
-                removedAny = true;
+            String key = c.key();
+            boolean looksVanished = shouldPrunePosition(mc, mode, eyePos, lookVec, c.x, c.y, c.z)
+                || (c.hasPartner && shouldPrunePosition(mc, mode, eyePos, lookVec, c.px, c.py, c.pz));
+
+            if (looksVanished) {
+                int strikes = vanishedStrikes.getOrDefault(key, 0) + 1;
+                if (strikes >= PRUNE_CONFIRM_STRIKES) {
+                    it.remove();
+                    vanishedStrikes.remove(key);
+                    removedAny = true;
+                } else {
+                    vanishedStrikes.put(key, strikes);
+                }
+            } else {
+                // Reset immediately once Anti-XRay reveals the real container or player moves away
+                vanishedStrikes.remove(key);
             }
         }
 
@@ -234,12 +264,74 @@ public final class ChestSearchManager {
         }
     }
 
-    private static boolean isLoadedAndNotContainer(Minecraft mc, int x, int y, int z) {
+    /**
+     * Anti-XRay safe container pruning:
+     * - IN_SIGHT: only prunes when within 16m, in front of camera FOV, AND an unobstructed visual raycast reaches the block directly.
+     *   Immune even to extreme line-of-sight / frustum Anti-XRay plugins!
+     * - DISTANCE: prunes within user-configured chestAutoPruneRange (4..128m) if air/non-solid, or replaced by an exposed solid block.
+     */
+    private static boolean shouldPrunePosition(
+        Minecraft mc,
+        ChestAutoPruneMode mode,
+        Vec3 eyePos,
+        Vec3 lookVec,
+        int x, int y, int z
+    ) {
+        double tx = x + 0.5;
+        double ty = y + 0.5;
+        double tz = z + 0.5;
+        double dx = tx - eyePos.x;
+        double dy = ty - eyePos.y;
+        double dz = tz - eyePos.z;
+        double distSq = dx * dx + dy * dy + dz * dz;
+
+        double maxRange = switch (mode) {
+            case IN_SIGHT -> ClearTagsConfig.get().chestAutoPruneSightRange;
+            case DISTANCE -> ClearTagsConfig.get().chestAutoPruneRange;
+            case OFF -> 0.0;
+        };
+        if (distSq > maxRange * maxRange) {
+            return false;
+        }
         if (mc.level.getChunkSource().getChunk(x >> 4, z >> 4, ChunkStatus.FULL, false) == null) {
             return false;
         }
-        BlockState state = mc.level.getBlockState(new BlockPos(x, y, z));
-        return !isTrackableContainerBlock(state);
+
+        BlockPos pos = new BlockPos(x, y, z);
+        BlockState state = mc.level.getBlockState(pos);
+        if (isTrackableContainerBlock(state)) {
+            return false;
+        }
+
+        if (mode == ChestAutoPruneMode.IN_SIGHT) {
+            // Must be in front of camera (not behind player's back)
+            double dist = Math.sqrt(Math.max(1e-6, distSq));
+            double dot = (dx * lookVec.x + dy * lookVec.y + dz * lookVec.z) / dist;
+            if (dot < 0.25) {
+                return false;
+            }
+            // Visual raycast from player's eyes to block center must NOT be blocked by any wall in between
+            BlockHitResult hit = mc.level.clip(new ClipContext(
+                eyePos,
+                new Vec3(tx, ty, tz),
+                ClipContext.Block.VISUAL,
+                ClipContext.Fluid.NONE,
+                mc.player
+            ));
+            return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
+        }
+
+        // DISTANCE mode: air / non-solid is never Anti-XRay fake stone
+        if (state.isAir() || !state.isSolidRender()) {
+            return true;
+        }
+        // Replaced by a solid block: only prune if at least one adjacent face is exposed (not buried)
+        for (Direction dir : Direction.values()) {
+            if (!mc.level.getBlockState(pos.relative(dir)).isSolidRender()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static void onUseBlock(Minecraft mc, BlockPos pos) {
@@ -402,7 +494,8 @@ public final class ChestSearchManager {
             String idPath = id != null ? id.getPath() : "";
             String displayName = stack.getHoverName().getString();
             String searchBlob = buildItemSearchBlob(stack);
-            CachedItem ci = new CachedItem(idPath, displayName, searchBlob, stack.getCount());
+            List<String> innerExact = collectShulkerInnerExactNames(stack);
+            CachedItem ci = new CachedItem(idPath, displayName, searchBlob, innerExact, stack.getCount());
 
             if (splitDoubleChest && slot.getContainerSlot() >= 27) {
                 secondItems.add(ci);
@@ -444,8 +537,98 @@ public final class ChestSearchManager {
 
     public static boolean matchesItemStack(ItemStack stack, String query) {
         if (stack == null || stack.isEmpty() || query == null || query.isBlank()) return false;
+        if (exactMatchMode) {
+            String q = query.trim().toLowerCase(Locale.ROOT);
+            String qUnderscore = q.replace(' ', '_');
+            String cleanName = net.minecraft.ChatFormatting.stripFormatting(stack.getHoverName().getString());
+            if (cleanName != null && cleanName.trim().toLowerCase(Locale.ROOT).equals(q)) {
+                return true;
+            }
+            Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+            if (id != null) {
+                String path = id.getPath().toLowerCase(Locale.ROOT);
+                if (path.equals(q) || path.equals(qUnderscore) || path.replace('_', ' ').equals(q)) {
+                    return true;
+                }
+            }
+            // Also check exact match inside Shulker Box contents
+            ItemContainerContents container = stack.get(DataComponents.CONTAINER);
+            if (container != null) {
+                NonNullList<ItemStack> inner = NonNullList.withSize(27, ItemStack.EMPTY);
+                container.copyInto(inner);
+                for (ItemStack sub : inner) {
+                    if (sub != null && !sub.isEmpty()) {
+                        String subName = net.minecraft.ChatFormatting.stripFormatting(sub.getHoverName().getString());
+                        if (subName != null && subName.trim().toLowerCase(Locale.ROOT).equals(q)) {
+                            return true;
+                        }
+                        Identifier subId = BuiltInRegistries.ITEM.getKey(sub.getItem());
+                        if (subId != null) {
+                            String subPath = subId.getPath().toLowerCase(Locale.ROOT);
+                            if (subPath.equals(q) || subPath.equals(qUnderscore) || subPath.replace('_', ' ').equals(q)) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+            return false;
+        }
         String blob = buildItemSearchBlob(stack);
         return matchesTokens(blob, query);
+    }
+
+    private static boolean matchesCachedItem(CachedItem item, String query) {
+        if (item == null || query == null || query.isBlank()) return false;
+        if (!exactMatchMode) {
+            return matchesTokens(item.searchText, query);
+        }
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        String qUnderscore = q.replace(' ', '_');
+        if (item.name != null) {
+            String clean = net.minecraft.ChatFormatting.stripFormatting(item.name);
+            if (clean != null && clean.trim().toLowerCase(Locale.ROOT).equals(q)) {
+                return true;
+            }
+        }
+        if (item.id != null) {
+            String path = item.id.toLowerCase(Locale.ROOT);
+            if (path.equals(q) || path.equals(qUnderscore) || path.replace('_', ' ').equals(q)) {
+                return true;
+            }
+        }
+        if (item.innerExactNames != null) {
+            for (String inner : item.innerExactNames) {
+                if (inner != null && (inner.equals(q) || inner.equals(qUnderscore) || inner.replace('_', ' ').equals(q))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Nullable
+    private static List<String> collectShulkerInnerExactNames(ItemStack stack) {
+        ItemContainerContents container = stack.get(DataComponents.CONTAINER);
+        if (container == null) return null;
+        NonNullList<ItemStack> inner = NonNullList.withSize(27, ItemStack.EMPTY);
+        container.copyInto(inner);
+        List<String> list = null;
+        for (ItemStack sub : inner) {
+            if (sub == null || sub.isEmpty()) continue;
+            if (list == null) list = new ArrayList<>();
+            String subName = net.minecraft.ChatFormatting.stripFormatting(sub.getHoverName().getString());
+            if (subName != null && !subName.isBlank()) {
+                String lower = subName.trim().toLowerCase(Locale.ROOT);
+                if (!list.contains(lower)) list.add(lower);
+            }
+            Identifier subId = BuiltInRegistries.ITEM.getKey(sub.getItem());
+            if (subId != null) {
+                String path = subId.getPath().toLowerCase(Locale.ROOT);
+                if (!list.contains(path)) list.add(path);
+            }
+        }
+        return list;
     }
 
     private static boolean matchesTokens(String lowerBlob, String query) {
@@ -582,9 +765,12 @@ public final class ChestSearchManager {
 
         for (SearchResult res : matches) {
             AABB box = res.container().bounds().inflate(0.01);
+            int strokeCol = exactMatchMode ? 0xEEFFCC33 : 0xEE55FFFF;
+            int fillCol = exactMatchMode ? 0x38FFAA00 : 0x3800D4FF;
+            int textCol = exactMatchMode ? 0xFFFFDD55 : 0xFF55FFFF;
             ItemEspRenderer.drawProjectedBox(
                 guiState, box, camPos, viewProj, guiW, guiH,
-                pxPerGuiX, pxPerGuiY, 1.15f, 0xEE55FFFF, 0x3800D4FF
+                pxPerGuiX, pxPerGuiY, 1.15f, strokeCol, fillCol
             );
 
             // Draw compact count & distance pill centered on the chest
@@ -604,8 +790,8 @@ public final class ChestSearchManager {
                     int ix = Math.round(sx - tw * 0.5f);
                     int iy = Math.round(sy - font.lineHeight * 0.5f);
                     graphics.fill(ix - 3, iy - 2, ix + tw + 3, iy + font.lineHeight + 1, 0xBB09111B);
-                    graphics.outline(ix - 3, iy - 2, tw + 6, font.lineHeight + 3, 0xCC55FFFF);
-                    graphics.text(font, tag, ix, iy, 0xFF55FFFF, true);
+                    graphics.outline(ix - 3, iy - 2, tw + 6, font.lineHeight + 3, strokeCol);
+                    graphics.text(font, tag, ix, iy, textCol, true);
                 }
             }
         }
@@ -614,7 +800,7 @@ public final class ChestSearchManager {
     private static int collectMatches(CachedContainer c, String query, @Nullable List<String> previewOut) {
         int total = 0;
         for (CachedItem item : c.items) {
-            if (matchesTokens(item.searchText, query)) {
+            if (matchesCachedItem(item, query)) {
                 total += Math.max(1, item.count);
                 if (previewOut != null && previewOut.size() < 3) {
                     previewOut.add(item.count + "x " + item.name);
@@ -686,6 +872,7 @@ public final class ChestSearchManager {
         saveIfDirty();
         loadedWorldKey = key;
         containers.clear();
+        vanishedStrikes.clear();
 
         Path file = resolveCachePath(key);
         if (!Files.exists(file)) return;

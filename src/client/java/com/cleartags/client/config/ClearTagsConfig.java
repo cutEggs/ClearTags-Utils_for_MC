@@ -21,6 +21,10 @@ public final class ClearTagsConfig {
     public static final int MAX_STOP_GRACE_TICKS = 4;
     public static final int MIN_OUTLINE_WIDTH = 1;
     public static final int MAX_OUTLINE_WIDTH = 4;
+    public static final int MIN_CHEST_PRUNE_RANGE = 4;
+    public static final int MAX_CHEST_PRUNE_RANGE = 128;
+    public static final int MIN_CHEST_SIGHT_RANGE = 2;
+    public static final int MAX_CHEST_SIGHT_RANGE = 32;
     public static final float MIN_GAMMA = 0.0f;  // 0% = Default (vanilla brightness)
     public static final float MAX_GAMMA = 15.0f; // 1500% = Fullbright
     public static final String DEFAULT_DISCORD_RPC_CLIENT_ID = "1582695390497742890";
@@ -93,6 +97,10 @@ public final class ClearTagsConfig {
     public boolean toolSaverEnabled = true;
     public boolean armorAlertEnabled = true;
     public boolean chestSearchEnabled = true;
+    public boolean chestAutoPrune = true; // legacy boolean migrated -> chestAutoPruneMode
+    public ChestAutoPruneMode chestAutoPruneMode = null;
+    public int chestAutoPruneRange = 16;      // 4..128 blocks (used when chestAutoPruneMode == DISTANCE)
+    public int chestAutoPruneSightRange = 8;  // 2..32 blocks (used when chestAutoPruneMode == IN_SIGHT)
     public boolean shulkerViewerEnabled = true;
     public HoverHighlightMode hoverHighlightMode = HoverHighlightMode.OFF;
     public BlockSearchMode blockSearchMode = BlockSearchMode.OFF;
@@ -254,6 +262,22 @@ public final class ClearTagsConfig {
         private final String translationKey;
 
         HoverHighlightMode(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+    }
+
+    public enum ChestAutoPruneMode {
+        OFF("option.cleartags.chest_prune.off"),
+        IN_SIGHT("option.cleartags.chest_prune.in_sight"),
+        DISTANCE("option.cleartags.chest_prune.distance");
+
+        private final String translationKey;
+
+        ChestAutoPruneMode(String translationKey) {
             this.translationKey = translationKey;
         }
 
@@ -1015,6 +1039,12 @@ public final class ClearTagsConfig {
         if (hoverHighlightMode == null) {
             hoverHighlightMode = HoverHighlightMode.OFF;
         }
+        if (chestAutoPruneMode == null) {
+            chestAutoPruneMode = chestAutoPrune ? ChestAutoPruneMode.IN_SIGHT : ChestAutoPruneMode.OFF;
+        }
+        chestAutoPrune = (chestAutoPruneMode != ChestAutoPruneMode.OFF);
+        chestAutoPruneRange = Math.max(MIN_CHEST_PRUNE_RANGE, Math.min(MAX_CHEST_PRUNE_RANGE, chestAutoPruneRange));
+        chestAutoPruneSightRange = Math.max(MIN_CHEST_SIGHT_RANGE, Math.min(MAX_CHEST_SIGHT_RANGE, chestAutoPruneSightRange));
         if (activeProfileName == null) {
             activeProfileName = "";
         }
