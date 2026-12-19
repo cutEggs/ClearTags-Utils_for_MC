@@ -234,9 +234,22 @@ public class HudEditorScreen extends Screen {
                 nx = Math.max(2, Math.min(maxX, nx));
                 ny = Math.max(2, Math.min(maxY, ny));
 
-                // Smart edge anchoring: touching right/bottom edge stores 1.0 so growing text stays flush without overflowing
-                wc.xRatio = (nx >= maxX - 2) ? 1.0f : (nx / (float) this.width);
-                wc.yRatio = (ny >= maxY - 2) ? 1.0f : (ny / (float) this.height);
+                // Smart quadrant anchoring:
+                // - Left half pins LEFT edge (grows right); Right half pins RIGHT edge (grows left)
+                // - Top half pins TOP edge (grows down); Bottom half pins BOTTOM edge (grows up, never overlapping below!)
+                boolean anchorRight = (nx + w * 0.5f) >= (this.width * 0.5f);
+                if (anchorRight) {
+                    wc.xRatio = (nx >= maxX - 2) ? 1.0f : Math.min(1.0f, (nx + w) / (float) this.width);
+                } else {
+                    wc.xRatio = (nx <= 2) ? 0.0f : Math.max(0.0f, nx / (float) this.width);
+                }
+
+                boolean anchorBottom = (ny + h * 0.5f) >= (this.height * 0.5f);
+                if (anchorBottom) {
+                    wc.yRatio = (ny >= maxY - 2) ? 1.0f : Math.min(1.0f, (ny + h) / (float) this.height);
+                } else {
+                    wc.yRatio = (ny <= 2) ? 0.0f : Math.max(0.0f, ny / (float) this.height);
+                }
                 return true;
             }
         }

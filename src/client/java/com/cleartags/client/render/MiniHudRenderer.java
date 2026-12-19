@@ -164,10 +164,10 @@ public final class MiniHudRenderer {
 
         int w = Math.max(font.width(line1), font.width(line2)) + 12;
         int h = font.lineHeight * 2 + 10;
-        int x = clampCoord(Math.round(wc.xRatio * guiW), w, guiW);
-        int y = clampCoord(Math.round(wc.yRatio * guiH), h, guiH);
+        int x = resolveX(wc.xRatio, w, guiW);
+        int y = resolveY(wc.yRatio, h, guiH);
 
-        drawWidgetChrome(graphics, cfg, x, y, w, h, wc.enabled, 0xFF55FFFF, editorMode, selected, hovered);
+        drawWidgetChrome(graphics, cfg, wc, x, y, w, h, wc.enabled, 0xFF55FFFF, editorMode, selected, hovered);
         int alpha = (!wc.enabled && editorMode) ? 0x88 : 0xFF;
         graphics.text(font, line1, x + 6, y + 4, (alpha << 24) | 0xE8F4FF, true);
         graphics.text(font, line2, x + 6, y + 6 + font.lineHeight, (alpha << 24) | 0x99BBCC, true);
@@ -191,10 +191,10 @@ public final class MiniHudRenderer {
 
         int w = font.width(fpsStr + sep + tpsStr + sep + pingStr) + 12;
         int h = font.lineHeight + 8;
-        int x = clampCoord(Math.round(wc.xRatio * guiW), w, guiW);
-        int y = clampCoord(Math.round(wc.yRatio * guiH), h, guiH);
+        int x = resolveX(wc.xRatio, w, guiW);
+        int y = resolveY(wc.yRatio, h, guiH);
 
-        drawWidgetChrome(graphics, cfg, x, y, w, h, wc.enabled, 0xFF55FFAA, editorMode, selected, hovered);
+        drawWidgetChrome(graphics, cfg, wc, x, y, w, h, wc.enabled, 0xFF55FFAA, editorMode, selected, hovered);
         int a = (!wc.enabled && editorMode) ? 0x88000000 : 0xFF000000;
         int curX = x + 6;
         int ty = y + 4;
@@ -311,10 +311,10 @@ public final class MiniHudRenderer {
         int rowH = 17;
         int w = 22 + maxTextW + 10;
         int h = rows.size() * rowH + 6;
-        int x = clampCoord(Math.round(wc.xRatio * guiW), w, guiW);
-        int y = clampCoord(Math.round(wc.yRatio * guiH), h, guiH);
+        int x = resolveX(wc.xRatio, w, guiW);
+        int y = resolveY(wc.yRatio, h, guiH);
 
-        drawWidgetChrome(graphics, cfg, x, y, w, h, wc.enabled, 0xFF66CCFF, editorMode, selected, hovered);
+        drawWidgetChrome(graphics, cfg, wc, x, y, w, h, wc.enabled, 0xFF66CCFF, editorMode, selected, hovered);
         int a = (!wc.enabled && editorMode) ? 0x88000000 : 0xFF000000;
         for (int i = 0; i < rows.size(); i++) {
             int ry = y + 3 + i * rowH;
@@ -444,10 +444,10 @@ public final class MiniHudRenderer {
         int rowH = 15;
         int w = 18 + maxTextW + 10;
         int h = active.size() * rowH + 6;
-        int x = clampCoord(Math.round(wc.xRatio * guiW), w, guiW);
-        int y = clampCoord(Math.round(wc.yRatio * guiH), h, guiH);
+        int x = resolveX(wc.xRatio, w, guiW);
+        int y = resolveY(wc.yRatio, h, guiH);
 
-        drawWidgetChrome(graphics, cfg, x, y, w, h, wc.enabled, 0xFFBB77FF, editorMode, selected, hovered);
+        drawWidgetChrome(graphics, cfg, wc, x, y, w, h, wc.enabled, 0xFFBB77FF, editorMode, selected, hovered);
         int a = (!wc.enabled && editorMode) ? 0x88000000 : 0xFF000000;
         for (int i = 0; i < active.size(); i++) {
             MobEffectInstance inst = active.get(i);
@@ -477,12 +477,12 @@ public final class MiniHudRenderer {
         String text = Component.translatable("hud.cleartags.server_not_responding", String.format(Locale.ROOT, "%.1f", lagSec)).getString();
         int w = font.width(text) + 14;
         int h = font.lineHeight + 8;
-        int x = clampCoord(Math.round(wc.xRatio * guiW), w, guiW);
-        int y = clampCoord(Math.round(wc.yRatio * guiH), h, guiH);
+        int x = resolveX(wc.xRatio, w, guiW);
+        int y = resolveY(wc.yRatio, h, guiH);
 
         boolean severe = lagSec >= 4.0;
         int accent = severe ? 0xFFFF4444 : 0xFFFFAA33;
-        drawWidgetChrome(graphics, cfg, x, y, w, h, wc.enabled, accent, editorMode, selected, hovered);
+        drawWidgetChrome(graphics, cfg, wc, x, y, w, h, wc.enabled, accent, editorMode, selected, hovered);
         int a = (!wc.enabled && editorMode) ? 0x88000000 : 0xFF000000;
         graphics.text(font, text, x + 7, y + 4, a | (severe ? 0xFF5555 : 0xFFCC55), true);
 
@@ -493,6 +493,7 @@ public final class MiniHudRenderer {
     private static void drawWidgetChrome(
         GuiGraphicsExtractor graphics,
         ClearTagsConfig cfg,
+        HudWidgetConfig wc,
         int x, int y, int w, int h,
         boolean enabled,
         int accentArgb,
@@ -529,10 +530,21 @@ public final class MiniHudRenderer {
             }
         }
 
-        // 3. Editor selection / hover highlight ring on top
+        // 3. Editor selection / hover highlight ring + smart anchor corner bracket
         if (editorMode && (selected || hovered || (!cfg.hudShowBackground && style == ClearTagsConfig.HudBorderStyle.OFF))) {
             int guideColor = selected ? 0xFF55FFFF : (hovered ? 0xCC99EEFF : 0x447799AA);
             graphics.outline(x, y, w, h, guideColor);
+            if (selected || hovered) {
+                // Show which corner is pinned so growth direction (up/down, left/right) is immediately clear
+                boolean right = wc.xRatio >= 0.5f;
+                boolean bottom = wc.yRatio >= 0.5f;
+                int ax = right ? (x + w - 6) : x;
+                int ay = bottom ? (y + h - 2) : y;
+                graphics.fill(ax, ay, ax + 6, ay + 2, 0xFFFFDD55);
+                int vx = right ? (x + w - 2) : x;
+                int vy = bottom ? (y + h - 6) : y;
+                graphics.fill(vx, vy, vx + 2, vy + 6, 0xFFFFDD55);
+            }
         }
     }
 
@@ -543,6 +555,30 @@ public final class MiniHudRenderer {
             graphics.fill(x + w - ow - 4, y - 9, x + w, y, 0xCC441111);
             graphics.text(font, off, x + w - ow - 2, y - 8, 0xFFFF7777, false);
         }
+    }
+
+    /**
+     * Smart horizontal anchoring:
+     * - Left half (xRatio < 0.5): left edge is pinned -> widget grows RIGHTWARD as text gets wider.
+     * - Right half (xRatio >= 0.5): right edge is pinned -> widget grows LEFTWARD, staying flush on the right.
+     */
+    private static int resolveX(float xRatio, int size, int limit) {
+        int raw = (xRatio >= 0.5f)
+            ? (Math.round(xRatio * limit) - size)
+            : Math.round(xRatio * limit);
+        return clampCoord(raw, size, limit);
+    }
+
+    /**
+     * Smart vertical anchoring:
+     * - Top half (yRatio < 0.5): top edge is pinned -> widget grows DOWNWARD as rows increase.
+     * - Bottom half (yRatio >= 0.5): bottom edge is pinned -> widget grows UPWARD, never colliding with widgets below!
+     */
+    private static int resolveY(float yRatio, int size, int limit) {
+        int raw = (yRatio >= 0.5f)
+            ? (Math.round(yRatio * limit) - size)
+            : Math.round(yRatio * limit);
+        return clampCoord(raw, size, limit);
     }
 
     private static int clampCoord(int val, int size, int limit) {
