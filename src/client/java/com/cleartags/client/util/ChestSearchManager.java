@@ -104,6 +104,7 @@ public final class ChestSearchManager {
     private static String boundDim = "";
     private static String boundBlockName = "";
     private static int boundOpenTicks = 0;
+    private static boolean boundHasSeenContent = false;
 
     private ChestSearchManager() {}
 
@@ -196,6 +197,12 @@ public final class ChestSearchManager {
         if (mc == null || mc.level == null || mc.player == null) {
             saveIfDirty();
             boundScreen = null;
+            boundFirstHalf = null;
+            boundSecondHalf = null;
+            boundOpenTicks = 0;
+            boundHasSeenContent = false;
+            lastInteractFirstHalf = null;
+            lastInteractSecondHalf = null;
             return;
         }
         ensureLoadedForWorld(mc);
@@ -217,6 +224,7 @@ public final class ChestSearchManager {
             boundFirstHalf = null;
             boundSecondHalf = null;
             boundOpenTicks = 0;
+            boundHasSeenContent = false;
             saveIfDirty();
         }
 
@@ -398,11 +406,15 @@ public final class ChestSearchManager {
         String dim = mc.level.dimension().identifier().toString();
         // Removes ONLY the broken block's exact entry; if one half of a double chest is broken,
         // the surviving half's independent 27-slot entry remains 100% accurate!
-        boolean removed = containers.values().removeIf(c ->
-            dim.equals(c.dimension)
+        boolean removed = containers.values().removeIf(c -> {
+            boolean match = dim.equals(c.dimension)
                 && ((c.x == pos.getX() && c.y == pos.getY() && c.z == pos.getZ())
-                    || (c.hasPartner && c.px == pos.getX() && c.py == pos.getY() && c.pz == pos.getZ()))
-        );
+                    || (c.hasPartner && c.px == pos.getX() && c.py == pos.getY() && c.pz == pos.getZ()));
+            if (match) {
+                vanishedStrikes.remove(c.key());
+            }
+            return match;
+        });
         if (removed) {
             dirty = true;
             saveIfDirty();
@@ -416,6 +428,7 @@ public final class ChestSearchManager {
             boundFirstHalf = null;
             boundSecondHalf = null;
             boundOpenTicks = 0;
+            boundHasSeenContent = false;
             saveIfDirty();
         }
     }
@@ -435,6 +448,7 @@ public final class ChestSearchManager {
         boundFirstHalf = null;
         boundSecondHalf = null;
         boundOpenTicks = 0;
+        boundHasSeenContent = false;
 
         if (!ClearTagsConfig.get().chestSearchEnabled || mc.level == null || mc.player == null) return;
         // Ignore non-storage screens (player inventory, creative, crafting, anvil, villager, etc.) without wiping pending click
@@ -504,6 +518,19 @@ public final class ChestSearchManager {
             }
         }
 
+        boolean anyItemsNow = !firstItems.isEmpty() || (secondItems != null && !secondItems.isEmpty());
+        if (anyItemsNow) {
+            boundHasSeenContent = true;
+        } else if (!boundHasSeenContent && boundOpenTicks < 10) {
+            // High-ping protection: on multiplayer Tick 0..9 before ClientboundContainerSetContentPacket arrives,
+            // slots appear empty; never wipe a previously remembered non-empty chest until content arrives or 0.5s passes!
+            boolean hadCachedItems = hasNonEmptyCachedEntry(boundDim, boundFirstHalf)
+                || (splitDoubleChest && hasNonEmptyCachedEntry(boundDim, boundSecondHalf));
+            if (hadCachedItems) {
+                return;
+            }
+        }
+
         String name = (boundBlockName != null && !boundBlockName.isBlank()) ? boundBlockName : "Chest";
         long now = System.currentTimeMillis();
 
@@ -517,6 +544,12 @@ public final class ChestSearchManager {
             containers.remove(oldestKey);
         }
         dirty = true;
+    }
+
+    private static boolean hasNonEmptyCachedEntry(String dim, @Nullable BlockPos pos) {
+        if (dim == null || pos == null) return false;
+        CachedContainer existing = containers.get(dim + "@" + pos.getX() + "," + pos.getY() + "," + pos.getZ());
+        return existing != null && existing.items != null && !existing.items.isEmpty();
     }
 
     private static void putSingleBlockContainer(String dim, String blockName, BlockPos pos, List<CachedItem> items, long now) {
@@ -907,7 +940,13 @@ public final class ChestSearchManager {
     private static Path resolveCachePath(String worldKey) {
         String safe = worldKey.replaceAll("[^A-Za-z0-9._-]+", "_");
         if (safe.length() > 64) {
-            safe = safe.substring(0, 64);
+            // Preserve uniqueness for long hostnames so trailing _s<seed> / _p<spawn> never collide when truncated
+            long h1 = 0xCBF29CE484222325L;
+            for (int i = 0; i < worldKey.length(); i++) {
+                h1 ^= worldKey.charAt(i);
+                h1 *= 0x100000001B3L;
+            }
+            safe = safe.substring(0, 44) + "_" + Long.toHexString(h1);
         }
         return CHESTS_DIR.resolve(safe + ".json");
     }

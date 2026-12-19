@@ -43,14 +43,14 @@ public abstract class ClientPacketListenerMixin {
         }
     }
 
-    @Inject(method = "handleLogin", at = @At("HEAD"))
+    @Inject(method = "handleLogin", at = @At("TAIL"))
     private void cleartags$onLogin(ClientboundLoginPacket packet, CallbackInfo ci) {
         if (packet != null && packet.commonPlayerSpawnInfo() != null) {
             TpsTracker.onWorldSeedReceived(packet.commonPlayerSpawnInfo().seed());
         }
     }
 
-    @Inject(method = "handleRespawn", at = @At("HEAD"))
+    @Inject(method = "handleRespawn", at = @At("TAIL"))
     private void cleartags$onRespawn(ClientboundRespawnPacket packet, CallbackInfo ci) {
         if (packet != null && packet.commonPlayerSpawnInfo() != null) {
             TpsTracker.onWorldSeedReceived(packet.commonPlayerSpawnInfo().seed());

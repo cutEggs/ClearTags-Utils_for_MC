@@ -28,6 +28,8 @@ public class ChestSearchScreen extends Screen {
     @Nullable
     private final Screen parent;
     private EditBox searchBox;
+    private Button prevBtn;
+    private Button nextBtn;
     private int page = 0;
     private boolean confirmClearCache = false;
     private long lastSearchClickMs = 0L;
@@ -71,18 +73,14 @@ public class ChestSearchScreen extends Screen {
         }).bounds(panelLeft + panelWidth - clearBtnW, topY, clearBtnW, 20).build());
 
         this.listTop = topY + 28;
-        refreshResults();
-
         int navY = listTop + ROWS_PER_PAGE * rowStep + 6;
-        int totalPages = Math.max(1, (results.size() + ROWS_PER_PAGE - 1) / ROWS_PER_PAGE);
 
-        Button prevBtn = this.addRenderableWidget(Button.builder(Component.translatable("button.cleartags.prev_page"), btn -> {
+        this.prevBtn = this.addRenderableWidget(Button.builder(Component.translatable("button.cleartags.prev_page"), btn -> {
             if (page > 0) {
                 page--;
-                rebuildWidgets();
+                updatePageButtons();
             }
         }).bounds(panelLeft, navY, 72, 20).build());
-        prevBtn.active = page > 0;
 
         this.addRenderableWidget(Button.builder(
             confirmClearCache
@@ -107,13 +105,14 @@ public class ChestSearchScreen extends Screen {
             .bounds(panelLeft + 208, navY, panelWidth - 284, 20)
             .build());
 
-        Button nextBtn = this.addRenderableWidget(Button.builder(Component.translatable("button.cleartags.next_page"), btn -> {
-            if (page + 1 < totalPages) {
+        this.nextBtn = this.addRenderableWidget(Button.builder(Component.translatable("button.cleartags.next_page"), btn -> {
+            if (page + 1 < getTotalPages()) {
                 page++;
-                rebuildWidgets();
+                updatePageButtons();
             }
         }).bounds(panelLeft + panelWidth - 72, navY, 72, 20).build());
-        nextBtn.active = page + 1 < totalPages;
+
+        refreshResults();
     }
 
     private void applySearchStyle() {
@@ -150,12 +149,28 @@ public class ChestSearchScreen extends Screen {
         return super.mouseClicked(event, isDoubleClick);
     }
 
+    private int getTotalPages() {
+        return Math.max(1, (results.size() + ROWS_PER_PAGE - 1) / ROWS_PER_PAGE);
+    }
+
+    private void updatePageButtons() {
+        int totalPages = getTotalPages();
+        this.page = Math.max(0, Math.min(totalPages - 1, this.page));
+        if (this.prevBtn != null) {
+            this.prevBtn.active = this.page > 0;
+        }
+        if (this.nextBtn != null) {
+            this.nextBtn.active = this.page + 1 < totalPages;
+        }
+    }
+
     private void refreshResults() {
         if (this.minecraft != null && ChestSearchManager.hasActiveQuery()) {
             this.results = ChestSearchManager.findMatchingContainers(this.minecraft, ChestSearchManager.getQuery());
         } else {
             this.results = List.of();
         }
+        updatePageButtons();
     }
 
     @Override

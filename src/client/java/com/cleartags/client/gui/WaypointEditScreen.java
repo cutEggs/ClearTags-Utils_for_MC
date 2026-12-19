@@ -167,7 +167,15 @@ public class WaypointEditScreen extends Screen {
         int x = parseIntSafe(xBox.getValue(), 0);
         int y = parseIntSafe(yBox.getValue(), 64);
         int z = parseIntSafe(zBox.getValue(), 0);
-        String effectiveWorld = globalScope ? "*" : (this.minecraft != null ? TpsTracker.getWorldSessionKey(this.minecraft) : worldKey);
+        String effectiveWorld;
+        if (globalScope) {
+            effectiveWorld = "*";
+        } else if (editing != null && this.worldKey != null && !this.worldKey.isBlank() && !"*".equals(this.worldKey)) {
+            // Preserve the waypoint's original world when editing it from "All Worlds" view
+            effectiveWorld = this.worldKey;
+        } else {
+            effectiveWorld = this.minecraft != null ? TpsTracker.getWorldSessionKey(this.minecraft) : worldKey;
+        }
 
         if (editing != null) {
             editing.name = name;
