@@ -65,7 +65,8 @@ public final class ClearTagsConfig {
     public boolean preventAxeStrip = false;
     public boolean preventAxeScrapeCopper = false;
     public boolean preventAxeBreakStems = false;
-    public boolean particleBlockEsp = false;
+    public boolean particleBlockEsp = false; // legacy boolean kept for seamless migration -> particleEspMode
+    public ParticleEspMode particleEspMode = null;
     public List<String> particleBlockBlacklist = null;
     public boolean chatReminder = true;
     public FishReminderMode fishReminderMode = FishReminderMode.OFF;
@@ -147,6 +148,22 @@ public final class ClearTagsConfig {
         private final String translationKey;
 
         AmethystProtectMode(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+    }
+
+    public enum ParticleEspMode {
+        OFF("option.cleartags.particle_esp.off"),
+        NORMAL("option.cleartags.particle_esp.normal"),
+        XRAY("option.cleartags.particle_esp.xray");
+
+        private final String translationKey;
+
+        ParticleEspMode(String translationKey) {
             this.translationKey = translationKey;
         }
 
@@ -715,6 +732,10 @@ public final class ClearTagsConfig {
         if (amethystProtectMode == null) {
             amethystProtectMode = AmethystProtectMode.OFF;
         }
+        if (particleEspMode == null) {
+            particleEspMode = particleBlockEsp ? ParticleEspMode.NORMAL : ParticleEspMode.OFF;
+        }
+        particleBlockEsp = (particleEspMode != ParticleEspMode.OFF);
         if (fishReminderMode == null) {
             fishReminderMode = FishReminderMode.OFF;
         }

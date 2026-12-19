@@ -6,9 +6,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -22,13 +26,17 @@ public final class FriendPresenceTracker {
     private static final int POLL_INTERVAL_TICKS = 10; // 0.5s
     private static final long JOIN_WARMUP_MS = 3_500L;
     private static final long OFFLINE_DEBOUNCE_MS = 2_500L;
+    private static final int MAX_INLINE_FRIENDS = 4;
 
     private static final int FRIEND_COLOR_RGB = 0x55CCFF;
     private static final int ONLINE_COLOR_RGB = 0x55FF55;
     private static final int OFFLINE_COLOR_RGB = 0xFF5555;
+    private static final int LABEL_COLOR_RGB = 0xE0E0E0;
+    private static final int MUTED_COLOR_RGB = 0xAAAAAA;
 
     private static ClientPacketListener trackedConnection = null;
     private static long warmupUntilMs = 0L;
+    private static boolean joinSummarySent = false;
     private static int tickCounter = 0;
 
     // lowerCaseName -> original cased display name
@@ -57,6 +65,7 @@ public final class FriendPresenceTracker {
         if (trackedConnection != conn) {
             trackedConnection = conn;
             warmupUntilMs = now + JOIN_WARMUP_MS;
+            joinSummarySent = false;
             KNOWN_ONLINE_FRIENDS.clear();
             PENDING_OFFLINE_FRIENDS.clear();
         }
@@ -65,11 +74,32 @@ public final class FriendPresenceTracker {
         String selfName = mc.player.getName().getString();
         Map<String, String> currentOnline = collectOnlineFriends(conn, cfg, selfName);
 
-        // Warmup window or Show Friends INFO OFF: silently sync snapshot with zero notifications
-        if (now < warmupUntilMs || !cfg.showTabFriends) {
+        // Warmup window: silently sync snapshot with zero notifications
+        if (now < warmupUntilMs) {
             KNOWN_ONLINE_FRIENDS.clear();
             KNOWN_ONLINE_FRIENDS.putAll(currentOnline);
             PENDING_OFFLINE_FRIENDS.clear();
+            return;
+        }
+
+        // Show Friends INFO OFF: skip join summary and silently keep snapshot synced
+        if (!cfg.showTabFriends) {
+            joinSummarySent = true;
+            KNOWN_ONLINE_FRIENDS.clear();
+            KNOWN_ONLINE_FRIENDS.putAll(currentOnline);
+            PENDING_OFFLINE_FRIENDS.clear();
+            return;
+        }
+
+        // First poll after join warmup finishes: post Online Friends summary once and set baseline
+        if (!joinSummarySent) {
+            joinSummarySent = true;
+            KNOWN_ONLINE_FRIENDS.clear();
+            KNOWN_ONLINE_FRIENDS.putAll(currentOnline);
+            PENDING_OFFLINE_FRIENDS.clear();
+            if (!currentOnline.isEmpty()) {
+                notifyOnlineFriendsSummary(mc, currentOnline);
+            }
             return;
         }
 
@@ -162,6 +192,45 @@ public final class FriendPresenceTracker {
         return out;
     }
 
+    private static void notifyOnlineFriendsSummary(Minecraft mc, Map<String, String> onlineFriends) {
+        if (mc.gui == null || mc.gui.hud == null || onlineFriends.isEmpty()) return;
+
+        List<String> names = new ArrayList<>(onlineFriends.values());
+        names.sort(String.CASE_INSENSITIVE_ORDER);
+
+        MutableComponent msg = TabFriendsHelper.chromaText("[ClearTags]")
+            .append(Component.translatable("message.cleartags.online_friends_prefix")
+                .withStyle(s -> s.withColor(LABEL_COLOR_RGB)));
+
+        int shown = Math.min(MAX_INLINE_FRIENDS, names.size());
+        for (int i = 0; i < shown; i++) {
+            if (i > 0) {
+                msg.append(Component.literal(", ").withStyle(s -> s.withColor(MUTED_COLOR_RGB)));
+            }
+            String name = names.get(i);
+            msg.append(Component.literal(name).withStyle(s -> s.withColor(FRIEND_COLOR_RGB)));
+        }
+
+        int extra = names.size() - shown;
+        if (extra > 0) {
+            MutableComponent hoverList = Component.translatable(
+                "message.cleartags.online_friends_hover_title",
+                names.size()
+            ).withStyle(s -> s.withColor(LABEL_COLOR_RGB));
+            for (String n : names) {
+                hoverList.append(Component.literal("\n- ").withStyle(s -> s.withColor(MUTED_COLOR_RGB)))
+                    .append(Component.literal(n).withStyle(s -> s.withColor(FRIEND_COLOR_RGB)));
+            }
+            msg.append(Component.translatable("message.cleartags.online_friends_more", extra)
+                .withStyle(s -> s
+                    .withColor(MUTED_COLOR_RGB)
+                    .withHoverEvent(new HoverEvent.ShowText(hoverList))
+                ));
+        }
+
+        mc.gui.hud.getChat().addClientSystemMessage(msg);
+    }
+
     private static void notifyFriendStatus(Minecraft mc, String playerName, boolean online) {
         if (mc.gui == null || mc.gui.hud == null) return;
 
@@ -179,6 +248,7 @@ public final class FriendPresenceTracker {
     private static void reset() {
         trackedConnection = null;
         warmupUntilMs = 0L;
+        joinSummarySent = false;
         KNOWN_ONLINE_FRIENDS.clear();
         PENDING_OFFLINE_FRIENDS.clear();
     }

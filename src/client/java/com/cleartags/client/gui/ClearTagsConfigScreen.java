@@ -7,6 +7,7 @@ import com.cleartags.client.config.ClearTagsConfig.CropProtectMode;
 import com.cleartags.client.config.ClearTagsConfig.FishReminderMode;
 import com.cleartags.client.config.ClearTagsConfig.ItemEspMode;
 import com.cleartags.client.config.ClearTagsConfig.ItemEspStyle;
+import com.cleartags.client.config.ClearTagsConfig.ParticleEspMode;
 import com.cleartags.client.config.ClearTagsConfig.PlayerEspMode;
 import com.cleartags.client.config.ClearTagsConfig.SelfShaderMode;
 import com.cleartags.client.render.ParticleBlockEspRenderer;
@@ -432,13 +433,26 @@ public class ClearTagsConfigScreen extends Screen {
         addToggle(rightX, y, colW, buttonH, "option.cleartags.auto_sprint", cfg.autoSprint, v -> cfg.autoSprint = v);
         y += rowStep;
 
-        // Row 6: Particle Block ESP & Blacklist editor
-        addToggle(leftX, y, colW, buttonH, "option.cleartags.particle_block_esp", cfg.particleBlockEsp, v -> {
-            cfg.particleBlockEsp = v;
-            if (!v) {
-                ParticleBlockEspRenderer.clear();
-            }
-        });
+        // Row 6: Particle ESP (OFF / Normal / X-Ray) & Blacklist editor
+        this.addRenderableWidget(
+            new CycleButton.Builder<ParticleEspMode>(
+                mode -> Component.translatable(mode.translationKey()),
+                () -> cfg.particleEspMode
+            )
+                .withValues(ParticleEspMode.values())
+                .create(
+                    leftX, y, colW, buttonH,
+                    Component.translatable("option.cleartags.particle_block_esp"),
+                    (button, value) -> {
+                        cfg.particleEspMode = value;
+                        cfg.particleBlockEsp = (value != ParticleEspMode.OFF);
+                        if (value == ParticleEspMode.OFF) {
+                            ParticleBlockEspRenderer.clear();
+                        }
+                        ClearTagsConfig.save();
+                    }
+                )
+        );
         int blacklistCount = cfg.particleBlockBlacklist != null ? cfg.particleBlockBlacklist.size() : 0;
         this.addRenderableWidget(
             Button.builder(Component.translatable("button.cleartags.particle_blacklist", blacklistCount), btn -> {

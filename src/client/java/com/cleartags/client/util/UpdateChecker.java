@@ -105,11 +105,10 @@ public final class UpdateChecker {
     }
 
     private static void runCheck(String currentVersion) {
-        try {
-            HttpClient client = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(4))
-                .followRedirects(HttpClient.Redirect.NORMAL)
-                .build();
+        try (HttpClient client = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(4))
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .build()) {
 
             HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(LATEST_RELEASE_API))
@@ -159,7 +158,7 @@ public final class UpdateChecker {
         return FabricLoader.getInstance()
             .getModContainer(ClearTagsClient.MOD_ID)
             .map(container -> container.getMetadata().getVersion().getFriendlyString())
-            .orElse("1.0.5.1");
+            .orElse("1.0.5.2");
     }
 
     private static String getStringOrNull(JsonObject obj, String key) {

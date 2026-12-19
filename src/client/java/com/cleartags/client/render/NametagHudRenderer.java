@@ -70,30 +70,39 @@ public final class NametagHudRenderer {
 
         // Apply GameRenderer's exact bobHurt + bobView matrix so 3D->2D overlays stay pixel-locked while moving
         final Vec3 camPos;
+        float cameraPartialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
+        float worldPartialTick = deltaTracker.getGameTimeDeltaPartialTick(false);
         GameRendererAccessor gr = (GameRendererAccessor) mc.gameRenderer;
         GameRenderState grs = gr.cleartags$getGameRenderState();
-        if (grs != null && grs.levelRenderState != null && grs.levelRenderState.cameraRenderState != null
-            && grs.levelRenderState.cameraRenderState.initialized) {
+        if (grs != null && grs.levelRenderState != null) {
+            worldPartialTick = grs.levelRenderState.worldPartialTicks;
             CameraRenderState crs = grs.levelRenderState.cameraRenderState;
-            camPos = crs.pos;
-            PoseStack bobStack = new PoseStack();
-            gr.cleartags$bobHurt(crs, bobStack);
-            if (grs.optionsRenderState != null && grs.optionsRenderState.bobView) {
-                gr.cleartags$bobView(crs, bobStack);
+            if (crs != null && crs.initialized) {
+                camPos = crs.pos;
+                cameraPartialTick = crs.cameraEntityPartialTicks;
+                PoseStack bobStack = new PoseStack();
+                gr.cleartags$bobHurt(crs, bobStack);
+                if (grs.optionsRenderState != null && grs.optionsRenderState.bobView) {
+                    gr.cleartags$bobView(crs, bobStack);
+                }
+                Matrix4f bobMat = bobStack.last().pose();
+                VIEW_ROT_MATRIX.set(bobMat).mul(crs.viewRotationMatrix);
+                VIEW_PROJ_MATRIX.set(crs.projectionMatrix).mul(VIEW_ROT_MATRIX);
+            } else {
+                camPos = camera.position();
             }
-            Matrix4f bobMat = bobStack.last().pose();
-            VIEW_ROT_MATRIX.set(bobMat).mul(crs.viewRotationMatrix);
-            VIEW_PROJ_MATRIX.set(crs.projectionMatrix).mul(VIEW_ROT_MATRIX);
         } else {
             camPos = camera.position();
         }
 
-        float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
+        final float camTick = cameraPartialTick;
+        final float worldTick = worldPartialTick;
 
-        // Draw wall-piercing break indicators, dropped item ESP, and fishing bite alert independently of player overlays
+        // Draw wall-piercing break indicators, particle block X-Ray, dropped item ESP, and fishing bite alert independently of player overlays
         BreakIndicatorRenderer.renderHudThroughWalls(graphics, mc, camera, VIEW_PROJ_MATRIX);
-        ItemEspRenderer.renderHudOverlay(graphics, mc, camera, VIEW_PROJ_MATRIX, partialTick);
-        FishReminderHelper.renderHudAlert(graphics, mc, camera, VIEW_PROJ_MATRIX, partialTick);
+        ParticleBlockEspRenderer.renderHudThroughWalls(graphics, mc, camPos, VIEW_PROJ_MATRIX);
+        ItemEspRenderer.renderHudOverlay(graphics, mc, camera, VIEW_PROJ_MATRIX, worldTick);
+        FishReminderHelper.renderHudAlert(graphics, mc, camera, VIEW_PROJ_MATRIX, worldTick);
 
         boolean drawPlayerEspHud = PlayerEspRenderer.isHudModeActive();
         boolean drawAnyTracer = config.showTracers || config.showFriendTracers;
@@ -101,13 +110,17 @@ public final class NametagHudRenderer {
 
         List<AbstractClientPlayer> players = new ArrayList<>();
         for (AbstractClientPlayer player : mc.level.players()) {
-            if (!ClearTagsClient.isTrackedPlayer(mc, player, partialTick)) continue;
+            float pTick = (player == mc.getCameraEntity()) ? camTick : worldTick;
+            if (!ClearTagsClient.isTrackedPlayer(mc, player, pTick)) continue;
             players.add(player);
         }
         if (players.isEmpty()) return;
 
-        // Draw farthest players first so closer players render cleanly on top
-        players.sort(Comparator.comparingDouble(p -> -p.distanceToSqr(camPos)));
+        // Draw farthest players first so closer players render cleanly on top (using interpolated positions)
+        players.sort(Comparator.comparingDouble(p -> {
+            float pTick = (p == mc.getCameraEntity()) ? camTick : worldTick;
+            return -p.getPosition(pTick).distanceToSqr(camPos);
+        }));
 
         int guiW = graphics.guiWidth();
         int guiH = graphics.guiHeight();
@@ -115,7 +128,7 @@ public final class NametagHudRenderer {
 
         // 1. Draw Player ESP HUD overlay (Skeleton / Hitbox / Hitbox Filled) first (lowest overlay layer)
         if (drawPlayerEspHud) {
-            PlayerEspRenderer.renderHudPlayers(graphics, mc, players, partialTick, camPos, VIEW_PROJ_MATRIX, guiW, guiH);
+            PlayerEspRenderer.renderHudPlayers(graphics, mc, players, camTick, camPos, VIEW_PROJ_MATRIX, guiW, guiH);
         }
 
         // 2. Draw tracers (above skeletons, behind nametags) for other players only
@@ -133,9 +146,10 @@ public final class NametagHudRenderer {
                     if (!config.showTracers) continue;
                 }
 
-                Vec3 bodyPos = player.getPosition(partialTick).add(0.0, player.getBbHeight() * 0.5, 0.0);
+                float pTick = (player == mc.getCameraEntity()) ? camTick : worldTick;
+                Vec3 bodyPos = player.getPosition(pTick).add(0.0, player.getBbHeight() * 0.5, 0.0);
                 Vector2f target = projectTracerTarget(bodyPos, camPos, VIEW_ROT_MATRIX, VIEW_PROJ_MATRIX, guiW, guiH);
-                double dist = Math.sqrt(player.distanceToSqr(camPos));
+                double dist = bodyPos.distanceTo(camPos);
                 int color = isFriend
                     ? ((TRACER_ALPHA << 24) | PlayerEspRenderer.resolvePlayerRgb(player))
                     : pickTracerGradientColor(dist);
@@ -148,19 +162,26 @@ public final class NametagHudRenderer {
 
         double fovDeg = Math.max(10.0, Math.min(160.0, camera.getFov()));
         double fovFactor = BASE_TAN_HALF_FOV / Math.tan(Math.toRadians(fovDeg * 0.5));
-        float guiNorm = 2.0f / Math.max(1, mc.getWindow().getGuiScale());
+        int guiScale = Math.max(1, mc.getWindow().getGuiScale());
+        float guiNorm = 2.0f / guiScale;
 
         for (AbstractClientPlayer player : players) {
-            Vec3 headPos = player.getPosition(partialTick).add(0.0, player.getBbHeight() + 0.45, 0.0);
+            float pTick = (player == mc.getCameraEntity()) ? camTick : worldTick;
+            Vec3 headPos = player.getPosition(pTick).add(0.0, player.getBbHeight() + 0.45, 0.0);
             Vector2f screen = projectToGui(headPos, camPos, VIEW_PROJ_MATRIX, guiW, guiH);
             if (screen == null) continue;
 
-            double dist = Math.sqrt(player.distanceToSqr(camPos));
+            // Use interpolated position so distance stays smooth while walking (fixes 20Hz F5 scale jitter)
+            double dist = headPos.distanceTo(camPos);
             float scale = computeTagScale(config, dist, fovFactor) * guiNorm;
+
+            // Snap anchor to physical display pixels to prevent NEAREST-filtered text & 1px border shimmer when small
+            float snappedX = Math.round(screen.x * guiScale) / (float) guiScale;
+            float snappedY = Math.round(screen.y * guiScale) / (float) guiScale;
 
             PlayerTagData data = PlayerTagData.from(mc, player);
             int accentArgb = 0xFF000000 | PlayerEspRenderer.resolvePlayerRgb(player);
-            drawTag(graphics, font, config, data, screen.x, screen.y, scale, accentArgb);
+            drawTag(graphics, font, config, data, snappedX, snappedY, scale, guiScale, accentArgb);
         }
     }
 
@@ -317,6 +338,7 @@ public final class NametagHudRenderer {
         float anchorX,
         float anchorY,
         float scale,
+        int guiScale,
         int accentArgb
     ) {
         StringBuilder prefixBuilder = new StringBuilder(data.name());
@@ -350,11 +372,32 @@ public final class NametagHudRenderer {
         Matrix3x2fStack pose = graphics.pose();
         pose.pushMatrix();
         pose.translate(anchorX, anchorY);
-        pose.scale(scale, scale);
 
-        // Bottom info box: black background + white (or light-blue for friends) border & text
-        graphics.fill(boxX, boxY, boxX + boxW, boxY + boxH, BOX_BG_COLOR);
-        graphics.outline(boxX, boxY, boxW, boxH, borderColor);
+        // Bottom info box: black background + white (or light-blue for friends) border
+        // When scaled below 1 physical pixel per local unit, draw box & 1px border in exact physical pixel space
+        // so the hairline border stays solid and crisp without blinking or shimmering.
+        float physScale = scale * guiScale;
+        if (physScale < 1.0f) {
+            int px0 = Math.round(boxX * physScale);
+            int py0 = Math.round(boxY * physScale);
+            int px1 = Math.round((boxX + boxW) * physScale);
+            int py1 = Math.round((boxY + boxH) * physScale);
+            int pw = Math.max(2, px1 - px0);
+            int ph = Math.max(2, py1 - py0);
+
+            pose.pushMatrix();
+            float invGuiScale = 1.0f / guiScale;
+            pose.scale(invGuiScale, invGuiScale);
+            graphics.fill(px0, py0, px0 + pw, py0 + ph, BOX_BG_COLOR);
+            graphics.outline(px0, py0, pw, ph, borderColor);
+            pose.popMatrix();
+
+            pose.scale(scale, scale);
+        } else {
+            pose.scale(scale, scale);
+            graphics.fill(boxX, boxY, boxX + boxW, boxY + boxH, BOX_BG_COLOR);
+            graphics.outline(boxX, boxY, boxW, boxH, borderColor);
+        }
 
         int textY = boxY + padY + 1;
         graphics.text(font, prefix, boxX + padX, textY, textColor, true);

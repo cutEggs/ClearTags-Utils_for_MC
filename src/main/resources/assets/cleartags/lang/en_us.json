@@ -67,7 +67,10 @@
   "option.cleartags.no_axe_strip": "No Axe Strip",
   "option.cleartags.no_axe_scrape_copper": "No Scrape Copper",
   "option.cleartags.no_axe_break_stems": "No Break Stems",
-  "option.cleartags.particle_block_esp": "Particle Block ESP",
+  "option.cleartags.particle_block_esp": "Particle ESP",
+  "option.cleartags.particle_esp.off": "OFF",
+  "option.cleartags.particle_esp.normal": "Normal",
+  "option.cleartags.particle_esp.xray": "X-Ray",
   "option.cleartags.chat_reminder": "Chat Reminder",
   "option.cleartags.fish_reminder": "Fish Reminder",
   "option.cleartags.fish_reminder.off": "OFF",
@@ -158,5 +161,8 @@
   "message.cleartags.update_available": " Update available: %s -> %s ",
   "message.cleartags.update_newest": " Newest Version! (%s)",
   "message.cleartags.update_download": "[Download]",
-  "message.cleartags.update_hover": "Click to open GitHub Releases:\n%s"
+  "message.cleartags.update_hover": "Click to open GitHub Releases:\n%s",
+  "message.cleartags.online_friends_prefix": " Online Friends: ",
+  "message.cleartags.online_friends_more": "... and %s more.",
+  "message.cleartags.online_friends_hover_title": "Online Friends (%s):"
 }

@@ -1,11 +1,15 @@
 package com.cleartags.client.render;
 
 import com.cleartags.client.config.ClearTagsConfig;
+import com.cleartags.client.config.ClearTagsConfig.ParticleEspMode;
+import com.cleartags.client.mixin.GuiGraphicsExtractorAccessor;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
@@ -32,6 +36,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -50,6 +55,7 @@ public final class ParticleBlockEspRenderer {
     private static final int MAX_TRACKED_BLOCKS = 512;
     private static final double MAX_RENDER_DIST_SQ = 48.0 * 48.0;
     private static final float OUTLINE_WIDTH = 2.5f;
+    private static final float HUD_HALF_LINE_WIDTH_PX = 1.0f;
     private static final int MAX_OUTLINE_ALPHA = 0xEE;
     private static final int MAX_FILL_ALPHA = 0x44;
 
@@ -131,7 +137,7 @@ public final class ParticleBlockEspRenderer {
     private static void handleParticle(ParticleOptions options, double x, double y, double z, boolean fromServerPacket) {
         if (options == null) return;
         ClearTagsConfig cfg = ClearTagsConfig.get();
-        if (!cfg.particleBlockEsp) {
+        if (cfg.particleEspMode == null || cfg.particleEspMode == ParticleEspMode.OFF) {
             if (!TRACKED_BLOCKS.isEmpty()) {
                 TRACKED_BLOCKS.clear();
             }
@@ -475,7 +481,7 @@ public final class ParticleBlockEspRenderer {
     public record RecentParticle(String particlePath, int rgb, String blockPath, boolean fromServer, long lastSeenNanos) {}
 
     public static void collectGizmos(Minecraft mc) {
-        if (!isRenderReady(mc)) return;
+        if (!isRenderReady(mc, ParticleEspMode.NORMAL)) return;
         ClientLevel level = mc.level;
         Vec3 camPos = mc.gameRenderer.mainCamera().position();
         long now = System.nanoTime();
@@ -526,7 +532,7 @@ public final class ParticleBlockEspRenderer {
         SubmitNodeCollector submitNodeCollector,
         LevelRenderState levelRenderState
     ) {
-        if (!isRenderReady(mc)) return;
+        if (!isRenderReady(mc, ParticleEspMode.NORMAL)) return;
         if (levelRenderState == null || levelRenderState.cameraRenderState == null) return;
 
         ClientLevel level = mc.level;
@@ -580,15 +586,103 @@ public final class ParticleBlockEspRenderer {
         }
     }
 
-    private static boolean isRenderReady(Minecraft mc) {
+    /**
+     * Renders wall-piercing 3D-to-2D projected particle block boxes on the HUD layer when
+     * {@code particleEspMode == ParticleEspMode.XRAY}.
+     */
+    public static void renderHudThroughWalls(
+        GuiGraphicsExtractor graphics,
+        Minecraft mc,
+        Vec3 camPos,
+        Matrix4f viewProj
+    ) {
+        if (!isRenderReady(mc, ParticleEspMode.XRAY)) return;
+        GuiRenderState guiRenderState = ((GuiGraphicsExtractorAccessor) graphics).cleartags$getGuiRenderState();
+        if (guiRenderState == null) return;
+
+        ClientLevel level = mc.level;
+        long now = System.nanoTime();
+        ClearTagsConfig cfg = ClearTagsConfig.get();
+
+        List<HudBlockEntry> visible = new ArrayList<>();
+        Iterator<Map.Entry<BlockPos, TrackedBlock>> it = TRACKED_BLOCKS.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<BlockPos, TrackedBlock> entry = it.next();
+            BlockPos pos = entry.getKey();
+            BlockState state = level.getBlockState(pos);
+            if (state.isAir() || (state.getBlock() instanceof LiquidBlock)) {
+                it.remove();
+                continue;
+            }
+
+            Identifier blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+            boolean blockClientBanned = blockId != null && cfg.isParticleBlockBlacklisted(blockId.toString(), blockId.getPath(), false);
+            boolean blockServerBanned = blockId != null && cfg.isParticleBlockBlacklisted(blockId.toString(), blockId.getPath(), true);
+            RenderSample sample = entry.getValue().sample(now, blockClientBanned, blockServerBanned);
+            if (sample == null) {
+                it.remove();
+                continue;
+            }
+
+            double distSq = camPos.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+            if (distSq > MAX_RENDER_DIST_SQ) {
+                continue;
+            }
+            visible.add(new HudBlockEntry(pos, state, sample, distSq));
+        }
+
+        if (visible.isEmpty()) return;
+        if (visible.size() > 1) {
+            visible.sort(Comparator.comparingDouble(HudBlockEntry::distSq).reversed());
+        }
+
+        int guiW = graphics.guiWidth();
+        int guiH = graphics.guiHeight();
+        float pxPerGuiX = (float) mc.getWindow().getWidth() / Math.max(1, guiW);
+        float pxPerGuiY = (float) mc.getWindow().getHeight() / Math.max(1, guiH);
+
+        for (HudBlockEntry item : visible) {
+            int strokeAlpha = Math.round(MAX_OUTLINE_ALPHA * item.sample().fade());
+            int fillAlpha = Math.round(MAX_FILL_ALPHA * item.sample().fade());
+            if (strokeAlpha <= 2 && fillAlpha <= 1) continue;
+
+            int rgb = item.sample().rgb();
+            int strokeColor = (strokeAlpha << 24) | rgb;
+            int fillColor = (fillAlpha << 24) | rgb;
+
+            BlockPos pos = item.pos();
+            VoxelShape shape = item.state().getShape(level, pos);
+            if (shape.isEmpty()) {
+                ItemEspRenderer.drawProjectedBox(
+                    guiRenderState, new AABB(pos).inflate(0.002), camPos, viewProj,
+                    guiW, guiH, pxPerGuiX, pxPerGuiY, HUD_HALF_LINE_WIDTH_PX,
+                    strokeColor, fillColor
+                );
+            } else {
+                for (AABB subBox : shape.toAabbs()) {
+                    ItemEspRenderer.drawProjectedBox(
+                        guiRenderState, subBox.move(pos).inflate(0.002), camPos, viewProj,
+                        guiW, guiH, pxPerGuiX, pxPerGuiY, HUD_HALF_LINE_WIDTH_PX,
+                        strokeColor, fillColor
+                    );
+                }
+            }
+        }
+    }
+
+    private static boolean isRenderReady(Minecraft mc, ParticleEspMode requiredMode) {
         if (mc == null || mc.level == null) {
             clear();
             return false;
         }
-        if (!ClearTagsConfig.get().particleBlockEsp) {
+        ParticleEspMode mode = ClearTagsConfig.get().particleEspMode;
+        if (mode == null || mode == ParticleEspMode.OFF) {
             if (!TRACKED_BLOCKS.isEmpty()) {
                 TRACKED_BLOCKS.clear();
             }
+            return false;
+        }
+        if (mode != requiredMode) {
             return false;
         }
         if (trackedLevel != mc.level) {
@@ -603,6 +697,8 @@ public final class ParticleBlockEspRenderer {
     private static void pruneExpired(long now) {
         TRACKED_BLOCKS.entrySet().removeIf(e -> e.getValue().sample(now, false, false) == null);
     }
+
+    private record HudBlockEntry(BlockPos pos, BlockState state, RenderSample sample, double distSq) {}
 
     private record RenderSample(int rgb, float fade) {}
 

@@ -68,6 +68,9 @@
   "option.cleartags.no_axe_scrape_copper": "禁斧頭除銅鏽",
   "option.cleartags.no_axe_break_stems": "禁斧頭砍瓜藤",
   "option.cleartags.particle_block_esp": "粒子方塊顯示",
+  "option.cleartags.particle_esp.off": "關閉",
+  "option.cleartags.particle_esp.normal": "一般",
+  "option.cleartags.particle_esp.xray": "穿牆",
   "option.cleartags.chat_reminder": "聊天提醒",
   "option.cleartags.fish_reminder": "釣魚提醒",
   "option.cleartags.fish_reminder.off": "關閉",
@@ -158,5 +161,8 @@
   "message.cleartags.update_available": " 發現新版本：%s -> %s ",
   "message.cleartags.update_newest": " 已是最新版本！(%s)",
   "message.cleartags.update_download": "[點擊下載]",
-  "message.cleartags.update_hover": "點擊開啟 GitHub 下載頁面：\n%s"
+  "message.cleartags.update_hover": "點擊開啟 GitHub 下載頁面：\n%s",
+  "message.cleartags.online_friends_prefix": " 在線好友：",
+  "message.cleartags.online_friends_more": "... 還有 %s 位",
+  "message.cleartags.online_friends_hover_title": "目前在線好友（共 %s 位）："
 }
