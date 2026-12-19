@@ -1,8 +1,12 @@
 package com.cleartags.client.mixin;
 
 import com.cleartags.client.render.ParticleBlockEspRenderer;
+import com.cleartags.client.util.TpsTracker;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
+import net.minecraft.network.protocol.game.ClientboundLoginPacket;
+import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -29,5 +33,26 @@ public abstract class ClientPacketListenerMixin {
     @Inject(method = "handleParticleEvent", at = @At("RETURN"))
     private void cleartags$onServerParticleEnd(ClientboundLevelParticlesPacket packet, CallbackInfo ci) {
         ParticleBlockEspRenderer.endServerParticlePacket();
+    }
+
+    @Inject(method = "handleSetTime", at = @At("HEAD"))
+    private void cleartags$onSetTime(ClientboundSetTimePacket packet, CallbackInfo ci) {
+        if (packet != null) {
+            TpsTracker.onTimePacket(packet.gameTime());
+        }
+    }
+
+    @Inject(method = "handleLogin", at = @At("HEAD"))
+    private void cleartags$onLogin(ClientboundLoginPacket packet, CallbackInfo ci) {
+        if (packet != null && packet.commonPlayerSpawnInfo() != null) {
+            TpsTracker.onWorldSeedReceived(packet.commonPlayerSpawnInfo().seed());
+        }
+    }
+
+    @Inject(method = "handleRespawn", at = @At("HEAD"))
+    private void cleartags$onRespawn(ClientboundRespawnPacket packet, CallbackInfo ci) {
+        if (packet != null && packet.commonPlayerSpawnInfo() != null) {
+            TpsTracker.onWorldSeedReceived(packet.commonPlayerSpawnInfo().seed());
+        }
     }
 }

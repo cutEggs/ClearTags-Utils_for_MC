@@ -3,6 +3,7 @@ package com.cleartags.client.render;
 import com.cleartags.client.ClearTagsClient;
 import com.cleartags.client.config.ClearTagsConfig;
 import com.cleartags.client.mixin.GameRendererAccessor;
+import com.cleartags.client.util.ChestSearchManager;
 import com.cleartags.client.util.FishReminderHelper;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
@@ -98,15 +99,21 @@ public final class NametagHudRenderer {
         final float camTick = cameraPartialTick;
         final float worldTick = worldPartialTick;
 
-        // Draw wall-piercing break indicators, particle block X-Ray, dropped item ESP, and fishing bite alert independently of player overlays
+        // Draw wall-piercing break indicators, particle block X-Ray, block searcher X-Ray, chest search boxes, waypoints, dropped item ESP, and fishing bite alert independently of player overlays
         BreakIndicatorRenderer.renderHudThroughWalls(graphics, mc, camera, VIEW_PROJ_MATRIX);
         ParticleBlockEspRenderer.renderHudThroughWalls(graphics, mc, camPos, VIEW_PROJ_MATRIX);
+        BlockSearcherRenderer.renderHudThroughWalls(graphics, mc, camPos, VIEW_PROJ_MATRIX);
+        ChestSearchManager.renderHudOverlay(graphics, mc, camPos, VIEW_PROJ_MATRIX);
+        WaypointRenderer.renderHudOverlay(graphics, mc, camPos, VIEW_PROJ_MATRIX);
         ItemEspRenderer.renderHudOverlay(graphics, mc, camera, VIEW_PROJ_MATRIX, worldTick);
         FishReminderHelper.renderHudAlert(graphics, mc, camera, VIEW_PROJ_MATRIX, worldTick);
 
         boolean drawPlayerEspHud = PlayerEspRenderer.isHudModeActive();
         boolean drawAnyTracer = config.showTracers || config.showFriendTracers;
-        if (!config.enabled && !drawPlayerEspHud && !drawAnyTracer) return;
+        if (!config.enabled && !drawPlayerEspHud && !drawAnyTracer) {
+            MiniHudRenderer.renderLive(graphics, mc);
+            return;
+        }
 
         List<AbstractClientPlayer> players = new ArrayList<>();
         for (AbstractClientPlayer player : mc.level.players()) {
@@ -114,7 +121,10 @@ public final class NametagHudRenderer {
             if (!ClearTagsClient.isTrackedPlayer(mc, player, pTick)) continue;
             players.add(player);
         }
-        if (players.isEmpty()) return;
+        if (players.isEmpty()) {
+            MiniHudRenderer.renderLive(graphics, mc);
+            return;
+        }
 
         // Draw farthest players first so closer players render cleanly on top (using interpolated positions)
         players.sort(Comparator.comparingDouble(p -> {
@@ -158,7 +168,10 @@ public final class NametagHudRenderer {
         }
 
         // 3. Draw nametags with GUI-scale-normalized perspective interpolation between nearTagScale and farTagScale
-        if (!config.enabled) return;
+        if (!config.enabled) {
+            MiniHudRenderer.renderLive(graphics, mc);
+            return;
+        }
 
         double fovDeg = Math.max(10.0, Math.min(160.0, camera.getFov()));
         double fovFactor = BASE_TAN_HALF_FOV / Math.tan(Math.toRadians(fovDeg * 0.5));
@@ -183,6 +196,9 @@ public final class NametagHudRenderer {
             int accentArgb = 0xFF000000 | PlayerEspRenderer.resolvePlayerRgb(player);
             drawTag(graphics, font, config, data, snappedX, snappedY, scale, guiScale, accentArgb);
         }
+
+        // 4. Draw Mini HUD modular overlay on top of 3D world projections
+        MiniHudRenderer.renderLive(graphics, mc);
     }
 
     private static float computeTagScale(ClearTagsConfig config, double distance, double fovFactor) {

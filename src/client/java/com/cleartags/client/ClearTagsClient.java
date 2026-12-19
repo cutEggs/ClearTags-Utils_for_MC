@@ -1,14 +1,26 @@
 package com.cleartags.client;
 
 import com.cleartags.client.config.ClearTagsConfig;
+import com.cleartags.client.config.ClearTagsConfig.BlockSearchMode;
+import com.cleartags.client.config.ClearTagsConfig.ParticleEspMode;
+import com.cleartags.client.gui.ChestSearchScreen;
 import com.cleartags.client.gui.ClearTagsConfigScreen;
 import com.cleartags.client.gui.CommandShortcutScreen;
+import com.cleartags.client.gui.HudEditorScreen;
 import com.cleartags.client.gui.RadialShortcutScreen;
+import com.cleartags.client.gui.WaypointEditScreen;
+import com.cleartags.client.gui.WaypointListScreen;
 import com.cleartags.client.render.AntiBotFilter;
+import com.cleartags.client.render.BlockSearcherRenderer;
 import com.cleartags.client.render.NametagHudRenderer;
+import com.cleartags.client.render.ParticleBlockEspRenderer;
+import com.cleartags.client.util.ChestSearchManager;
 import com.cleartags.client.util.DiscordRpcManager;
+import com.cleartags.client.util.DurabilityProtectionHelper;
 import com.cleartags.client.util.FriendPresenceTracker;
+import com.cleartags.client.util.TpsTracker;
 import com.cleartags.client.util.UpdateChecker;
+import com.cleartags.client.util.WaypointManager;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -40,6 +52,14 @@ public class ClearTagsClient implements ClientModInitializer {
     private static KeyMapping configKey;
     private static KeyMapping shortcutKey;
     private static KeyMapping radialKey;
+    private static KeyMapping chestSearchKey;
+    private static KeyMapping quickWaypointKey;
+    private static KeyMapping waypointListKey;
+    private static KeyMapping hudEditorKey;
+    private static KeyMapping toggleNametagsKey;
+    private static KeyMapping toggleFullbrightKey;
+    private static KeyMapping cycleParticleEspKey;
+    private static KeyMapping cycleBlockSearchKey;
 
     private static final Set<KeyMapping> latchedReleaseKeys = Collections.newSetFromMap(new IdentityHashMap<>());
     private static int stopMoveGraceTicks = 0;
@@ -49,7 +69,10 @@ public class ClearTagsClient implements ClientModInitializer {
         ClearTagsConfig.load();
         UpdateChecker.startAsyncCheck();
         DiscordRpcManager.start();
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> DiscordRpcManager.shutdown());
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            ChestSearchManager.saveIfDirty();
+            DiscordRpcManager.shutdown();
+        });
         Runtime.getRuntime().addShutdownHook(new Thread(DiscordRpcManager::shutdown, "ClearTags-DiscordRPC-Shutdown"));
 
         KeyMapping.Category category = KeyMapping.Category.register(
@@ -77,8 +100,69 @@ public class ClearTagsClient implements ClientModInitializer {
             category
         ));
 
+        chestSearchKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            "key.cleartags.chest_search",
+            InputConstants.Type.KEYBOARD,
+            InputConstants.UNKNOWN.getValue(),
+            category
+        ));
+
+        quickWaypointKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            "key.cleartags.waypoint_quick",
+            InputConstants.Type.KEYBOARD,
+            InputConstants.UNKNOWN.getValue(),
+            category
+        ));
+
+        waypointListKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            "key.cleartags.waypoint_list",
+            InputConstants.Type.KEYBOARD,
+            InputConstants.UNKNOWN.getValue(),
+            category
+        ));
+
+        hudEditorKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            "key.cleartags.hud_editor",
+            InputConstants.Type.KEYBOARD,
+            InputConstants.UNKNOWN.getValue(),
+            category
+        ));
+
+        toggleNametagsKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            "key.cleartags.toggle_nametags",
+            InputConstants.Type.KEYBOARD,
+            InputConstants.UNKNOWN.getValue(),
+            category
+        ));
+
+        toggleFullbrightKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            "key.cleartags.toggle_fullbright",
+            InputConstants.Type.KEYBOARD,
+            InputConstants.UNKNOWN.getValue(),
+            category
+        ));
+
+        cycleParticleEspKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            "key.cleartags.cycle_particle_esp",
+            InputConstants.Type.KEYBOARD,
+            InputConstants.UNKNOWN.getValue(),
+            category
+        ));
+
+        cycleBlockSearchKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            "key.cleartags.cycle_block_search",
+            InputConstants.Type.KEYBOARD,
+            InputConstants.UNKNOWN.getValue(),
+            category
+        ));
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             tickStopMoveLatch();
+            TpsTracker.onClientTick(client);
+            DurabilityProtectionHelper.onClientTick(client);
+            ChestSearchManager.onClientTick(client);
+            BlockSearcherRenderer.onClientTick(client);
+            WaypointManager.onClientTick(client);
             DiscordRpcManager.onClientTick(client);
             FriendPresenceTracker.onClientTick(client);
             UpdateChecker.onClientTick(client);
@@ -98,6 +182,89 @@ public class ClearTagsClient implements ClientModInitializer {
             while (radialKey.consumeClick()) {
                 if (client.player != null && client.gui.screen() == null) {
                     client.gui.setScreen(new RadialShortcutScreen(radialKey));
+                }
+            }
+
+            while (chestSearchKey.consumeClick()) {
+                if (client.player != null && client.gui.screen() == null) {
+                    client.gui.setScreen(new ChestSearchScreen(null));
+                }
+            }
+
+            while (quickWaypointKey.consumeClick()) {
+                if (client.player != null && client.gui.screen() == null) {
+                    client.gui.setScreen(new WaypointEditScreen(null, null));
+                }
+            }
+
+            while (waypointListKey.consumeClick()) {
+                if (client.player != null && client.gui.screen() == null) {
+                    client.gui.setScreen(new WaypointListScreen(null));
+                }
+            }
+
+            while (hudEditorKey.consumeClick()) {
+                if (client.player != null && client.gui.screen() == null) {
+                    client.gui.setScreen(new HudEditorScreen(null));
+                }
+            }
+
+            while (toggleNametagsKey.consumeClick()) {
+                if (client.player != null) {
+                    ClearTagsConfig cfg = ClearTagsConfig.get();
+                    cfg.enabled = !cfg.enabled;
+                    ClearTagsConfig.save();
+                    client.player.sendOverlayMessage(
+                        Component.translatable("option.cleartags.enabled").append(": " + (cfg.enabled ? "ON" : "OFF"))
+                            .withStyle(cfg.enabled ? ChatFormatting.AQUA : ChatFormatting.GRAY)
+                    );
+                }
+            }
+
+            while (toggleFullbrightKey.consumeClick()) {
+                if (client.player != null) {
+                    ClearTagsConfig cfg = ClearTagsConfig.get();
+                    cfg.gammaOverride = cfg.gammaOverride > 0.0f ? 0.0f : 15.0f;
+                    ClearTagsConfig.save();
+                    boolean on = cfg.gammaOverride > 0.0f;
+                    client.player.sendOverlayMessage(
+                        Component.literal("Fullbright: " + (on ? "1500%" : "Default"))
+                            .withStyle(on ? ChatFormatting.YELLOW : ChatFormatting.GRAY)
+                    );
+                }
+            }
+
+            while (cycleParticleEspKey.consumeClick()) {
+                if (client.player != null) {
+                    ClearTagsConfig cfg = ClearTagsConfig.get();
+                    ParticleEspMode[] vals = ParticleEspMode.values();
+                    ParticleEspMode next = vals[(cfg.particleEspMode.ordinal() + 1) % vals.length];
+                    cfg.particleEspMode = next;
+                    cfg.particleBlockEsp = (next != ParticleEspMode.OFF);
+                    if (next == ParticleEspMode.OFF) ParticleBlockEspRenderer.clear();
+                    ClearTagsConfig.save();
+                    client.player.sendOverlayMessage(
+                        Component.translatable("option.cleartags.particle_block_esp").append(": ")
+                            .append(Component.translatable(next.translationKey()))
+                            .withStyle(next == ParticleEspMode.OFF ? ChatFormatting.GRAY : ChatFormatting.AQUA)
+                    );
+                }
+            }
+
+            while (cycleBlockSearchKey.consumeClick()) {
+                if (client.player != null) {
+                    ClearTagsConfig cfg = ClearTagsConfig.get();
+                    BlockSearchMode[] vals = BlockSearchMode.values();
+                    BlockSearchMode next = vals[(cfg.blockSearchMode.ordinal() + 1) % vals.length];
+                    cfg.blockSearchMode = next;
+                    if (next == BlockSearchMode.OFF) BlockSearcherRenderer.clear();
+                    else BlockSearcherRenderer.markRulesDirty();
+                    ClearTagsConfig.save();
+                    client.player.sendOverlayMessage(
+                        Component.translatable("option.cleartags.block_search").append(": ")
+                            .append(Component.translatable(next.translationKey()))
+                            .withStyle(next == BlockSearchMode.OFF ? ChatFormatting.GRAY : ChatFormatting.AQUA)
+                    );
                 }
             }
         });

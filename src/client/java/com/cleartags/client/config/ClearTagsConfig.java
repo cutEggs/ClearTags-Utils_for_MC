@@ -24,11 +24,12 @@ public final class ClearTagsConfig {
     public static final float MIN_GAMMA = 0.0f;  // 0% = Default (vanilla brightness)
     public static final float MAX_GAMMA = 15.0f; // 1500% = Fullbright
     public static final String DEFAULT_DISCORD_RPC_CLIENT_ID = "1582695390497742890";
-    private static final int CURRENT_CONFIG_VERSION = 7;
+    private static final int CURRENT_CONFIG_VERSION = 8;
 
     private static final Logger LOGGER = LoggerFactory.getLogger("cleartags");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("cleartags.json");
+    private static final Path CONFIG_DIR = FabricLoader.getInstance().getConfigDir().resolve("cleartags");
 
     private static ClearTagsConfig instance;
 
@@ -87,6 +88,30 @@ public final class ClearTagsConfig {
     public String discordRpcSmallImageKey = "minecraft_icon";
     public List<String> friends = null;
     public List<CommandShortcut> shortcuts = null;
+
+    // v1.1.0a Features: Durability, Chat Keywords, Chest Search, Shulker Viewer, Block Searcher, Waypoints, Mini HUD, Profiles
+    public boolean toolSaverEnabled = true;
+    public boolean armorAlertEnabled = true;
+    public boolean chestSearchEnabled = true;
+    public boolean shulkerViewerEnabled = true;
+    public HoverHighlightMode hoverHighlightMode = HoverHighlightMode.OFF;
+    public BlockSearchMode blockSearchMode = BlockSearchMode.OFF;
+    public List<BlockSearchEntry> blockSearchTargets = null;
+    public boolean waypointsEnabled = true;
+    public boolean deathMarkerEnabled = true;
+    public List<Waypoint> waypoints = null;
+    public List<ChatKeywordRule> chatKeywordRules = null;
+    public boolean miniHudEnabled = false;
+    public boolean hudSnapToGrid = true;
+    public boolean hudShowBackground = true;
+    public HudBorderStyle hudBorderStyle = HudBorderStyle.BAR;
+    public ArmorHudStyle hudArmorStyle = ArmorHudStyle.VERTICAL;
+    public HudWidgetConfig hudArmor = null;
+    public HudWidgetConfig hudPotions = null;
+    public HudWidgetConfig hudCoords = null;
+    public HudWidgetConfig hudPerf = null;
+    public HudWidgetConfig hudServerLag = null;
+    public String activeProfileName = "";
 
     public enum PlayerEspMode {
         OFF("option.cleartags.player_esp.off"),
@@ -164,6 +189,70 @@ public final class ClearTagsConfig {
         private final String translationKey;
 
         ParticleEspMode(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+    }
+
+    public enum BlockSearchMode {
+        OFF("option.cleartags.block_search.off"),
+        NORMAL("option.cleartags.block_search.normal"),
+        XRAY("option.cleartags.block_search.xray");
+
+        private final String translationKey;
+
+        BlockSearchMode(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+    }
+
+    public enum HudBorderStyle {
+        BAR("option.cleartags.hud_border.bar"),
+        FULL("option.cleartags.hud_border.full"),
+        OFF("option.cleartags.hud_border.off");
+
+        private final String translationKey;
+
+        HudBorderStyle(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+    }
+
+    public enum ArmorHudStyle {
+        VERTICAL("option.cleartags.hud_armor_style.vertical"),
+        HOTBAR("option.cleartags.hud_armor_style.hotbar");
+
+        private final String translationKey;
+
+        ArmorHudStyle(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+    }
+
+    public enum HoverHighlightMode {
+        OFF("option.cleartags.hover_highlight.off"),
+        NORMAL("option.cleartags.hover_highlight.normal"),
+        STRICT("option.cleartags.hover_highlight.strict"),
+        VERY_STRICT("option.cleartags.hover_highlight.very_strict");
+
+        private final String translationKey;
+
+        HoverHighlightMode(String translationKey) {
             this.translationKey = translationKey;
         }
 
@@ -257,6 +346,116 @@ public final class ClearTagsConfig {
         }
     }
 
+    public static final class ChatKeywordRule {
+        public String keyword = "";
+        public int colorRgb = 0xFFD700;
+        public boolean playSound = true;
+        public boolean enabled = true;
+
+        public ChatKeywordRule() {}
+
+        public ChatKeywordRule(String keyword, int colorRgb, boolean playSound, boolean enabled) {
+            this.keyword = keyword;
+            this.colorRgb = colorRgb & 0xFFFFFF;
+            this.playSound = playSound;
+            this.enabled = enabled;
+        }
+    }
+
+    public static final class BlockSearchEntry {
+        public String pattern = "";
+        public int colorRgb = 0x55FFFF;
+        public boolean enabled = true;
+
+        public BlockSearchEntry() {}
+
+        public BlockSearchEntry(String pattern, int colorRgb, boolean enabled) {
+            this.pattern = pattern;
+            this.colorRgb = colorRgb & 0xFFFFFF;
+            this.enabled = enabled;
+        }
+    }
+
+    public static final class Waypoint {
+        public String id = "";
+        public String name = "Waypoint";
+        public int x;
+        public int y;
+        public int z;
+        public String dimension = "minecraft:overworld";
+        public String worldKey = "*";
+        public int colorRgb = 0x55FFFF;
+        public boolean visible = true;
+        public boolean deathPoint = false;
+
+        public Waypoint() {}
+
+        public Waypoint(String id, String name, int x, int y, int z, String dimension, String worldKey, int colorRgb, boolean visible, boolean deathPoint) {
+            this.id = id;
+            this.name = name;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.dimension = dimension;
+            this.worldKey = worldKey;
+            this.colorRgb = colorRgb & 0xFFFFFF;
+            this.visible = visible;
+            this.deathPoint = deathPoint;
+        }
+    }
+
+    public static final class HudWidgetConfig {
+        public boolean enabled = true;
+        public float xRatio = 0.02f;
+        public float yRatio = 0.02f;
+
+        public HudWidgetConfig() {}
+
+        public HudWidgetConfig(boolean enabled, float xRatio, float yRatio) {
+            this.enabled = enabled;
+            this.xRatio = xRatio;
+            this.yRatio = yRatio;
+        }
+    }
+
+    public static Path getDataDir() {
+        return CONFIG_DIR;
+    }
+
+    public static Gson gson() {
+        return GSON;
+    }
+
+    public static void replaceFromProfile(ClearTagsConfig loaded, String profileName) {
+        if (loaded == null) return;
+        ClearTagsConfig prev = instance;
+        // Preserve server-specific / social lists across visual & QoL profile switches
+        if (prev != null) {
+            loaded.friends = prev.friends != null ? new ArrayList<>(prev.friends) : new ArrayList<>();
+            loaded.waypoints = prev.waypoints != null ? new ArrayList<>(prev.waypoints) : new ArrayList<>();
+        }
+        loaded.activeProfileName = profileName != null ? profileName : "";
+        loaded.configVersion = CURRENT_CONFIG_VERSION;
+        loaded.ensureAllCollectionsInitialized();
+        loaded.clamp();
+        instance = loaded;
+        save();
+    }
+
+    public static void resetToDefaults() {
+        ClearTagsConfig fresh = new ClearTagsConfig();
+        if (instance != null) {
+            fresh.friends = instance.friends != null ? new ArrayList<>(instance.friends) : new ArrayList<>();
+            fresh.waypoints = instance.waypoints != null ? new ArrayList<>(instance.waypoints) : new ArrayList<>();
+        }
+        fresh.configVersion = CURRENT_CONFIG_VERSION;
+        fresh.activeProfileName = "";
+        fresh.ensureAllCollectionsInitialized();
+        fresh.clamp();
+        instance = fresh;
+        save();
+    }
+
     public static ClearTagsConfig get() {
         if (instance == null) {
             load();
@@ -271,11 +470,9 @@ public final class ClearTagsConfig {
                 ClearTagsConfig loaded = GSON.fromJson(json, ClearTagsConfig.class);
                 instance = loaded != null ? loaded : new ClearTagsConfig();
                 boolean migrated = instance.migrateIfNeeded();
-                boolean fixedShortcuts = instance.ensureShortcutsInitialized();
-                boolean fixedFriends = instance.ensureFriendsInitialized();
-                boolean fixedParticleBlacklist = instance.ensureParticleBlacklistInitialized();
+                boolean fixedCollections = instance.ensureAllCollectionsInitialized();
                 instance.clamp();
-                if (migrated || fixedShortcuts || fixedFriends || fixedParticleBlacklist) {
+                if (migrated || fixedCollections) {
                     save();
                 }
                 return;
@@ -285,9 +482,7 @@ public final class ClearTagsConfig {
         }
         instance = new ClearTagsConfig();
         instance.configVersion = CURRENT_CONFIG_VERSION;
-        instance.ensureShortcutsInitialized();
-        instance.ensureFriendsInitialized();
-        instance.ensureParticleBlacklistInitialized();
+        instance.ensureAllCollectionsInitialized();
         save();
     }
 
@@ -295,9 +490,7 @@ public final class ClearTagsConfig {
         if (instance == null) {
             instance = new ClearTagsConfig();
         }
-        instance.ensureShortcutsInitialized();
-        instance.ensureFriendsInitialized();
-        instance.ensureParticleBlacklistInitialized();
+        instance.ensureAllCollectionsInitialized();
         instance.clamp();
         try {
             Files.createDirectories(CONFIG_PATH.getParent());
@@ -660,6 +853,10 @@ public final class ClearTagsConfig {
         return s;
     }
 
+    public static boolean matchesWildcardPattern(String text, String pattern) {
+        return matchesWildcard(text, pattern);
+    }
+
     private static boolean matchesWildcard(String text, String pattern) {
         int ti = 0;
         int pi = 0;
@@ -715,6 +912,75 @@ public final class ClearTagsConfig {
         return changed;
     }
 
+    private boolean ensureAllCollectionsInitialized() {
+        boolean changed = false;
+        if (ensureShortcutsInitialized()) changed = true;
+        if (ensureFriendsInitialized()) changed = true;
+        if (ensureParticleBlacklistInitialized()) changed = true;
+        if (chatKeywordRules == null) {
+            chatKeywordRules = new ArrayList<>();
+            changed = true;
+        } else if (chatKeywordRules.removeIf(r -> r == null || r.keyword == null || r.keyword.isBlank())) {
+            changed = true;
+        }
+        if (blockSearchTargets == null) {
+            blockSearchTargets = new ArrayList<>();
+            changed = true;
+        } else if (blockSearchTargets.removeIf(e -> e == null || e.pattern == null || e.pattern.isBlank())) {
+            changed = true;
+        }
+        if (waypoints == null) {
+            waypoints = new ArrayList<>();
+            changed = true;
+        } else {
+            if (waypoints.removeIf(w -> w == null || w.name == null)) changed = true;
+            for (Waypoint w : waypoints) {
+                if (w.id == null || w.id.isBlank()) {
+                    w.id = java.util.UUID.randomUUID().toString();
+                    changed = true;
+                }
+                if (w.dimension == null || w.dimension.isBlank()) {
+                    w.dimension = "minecraft:overworld";
+                    changed = true;
+                }
+                if (w.worldKey == null || w.worldKey.isBlank()) {
+                    w.worldKey = "*";
+                    changed = true;
+                }
+            }
+        }
+        if (hudArmor == null) {
+            hudArmor = new HudWidgetConfig(true, 0.015f, 0.36f);
+            changed = true;
+        }
+        if (hudPotions == null) {
+            hudPotions = new HudWidgetConfig(true, 0.015f, 0.62f);
+            changed = true;
+        }
+        if (hudCoords == null) {
+            hudCoords = new HudWidgetConfig(true, 0.015f, 0.02f);
+            changed = true;
+        }
+        if (hudPerf == null) {
+            hudPerf = new HudWidgetConfig(true, 0.015f, 0.13f);
+            changed = true;
+        }
+        if (hudServerLag == null) {
+            hudServerLag = new HudWidgetConfig(true, 0.38f, 0.06f);
+            changed = true;
+        }
+        return changed;
+    }
+
+    public void resetHudLayout() {
+        hudArmor = new HudWidgetConfig(true, 0.015f, 0.36f);
+        hudPotions = new HudWidgetConfig(true, 0.015f, 0.62f);
+        hudCoords = new HudWidgetConfig(true, 0.015f, 0.02f);
+        hudPerf = new HudWidgetConfig(true, 0.015f, 0.13f);
+        hudServerLag = new HudWidgetConfig(true, 0.38f, 0.06f);
+        save();
+    }
+
     private void clamp() {
         nearTagScale = clampScale(nearTagScale, 1.30f);
         farTagScale = clampScale(farTagScale, 0.55f);
@@ -736,6 +1002,26 @@ public final class ClearTagsConfig {
             particleEspMode = particleBlockEsp ? ParticleEspMode.NORMAL : ParticleEspMode.OFF;
         }
         particleBlockEsp = (particleEspMode != ParticleEspMode.OFF);
+        if (blockSearchMode == null) {
+            blockSearchMode = BlockSearchMode.OFF;
+        }
+        if (hudBorderStyle == null) {
+            hudBorderStyle = HudBorderStyle.BAR;
+        }
+        if (hudArmorStyle == null) {
+            hudArmorStyle = ArmorHudStyle.VERTICAL;
+        }
+        if (hoverHighlightMode == null) {
+            hoverHighlightMode = HoverHighlightMode.OFF;
+        }
+        if (activeProfileName == null) {
+            activeProfileName = "";
+        }
+        clampHudWidget(hudArmor);
+        clampHudWidget(hudPotions);
+        clampHudWidget(hudCoords);
+        clampHudWidget(hudPerf);
+        clampHudWidget(hudServerLag);
         if (fishReminderMode == null) {
             fishReminderMode = FishReminderMode.OFF;
         }
@@ -771,6 +1057,14 @@ public final class ClearTagsConfig {
             return DEFAULT_DISCORD_RPC_CLIENT_ID;
         }
         return discordRpcClientId.trim();
+    }
+
+    private static void clampHudWidget(HudWidgetConfig w) {
+        if (w == null) return;
+        if (Float.isNaN(w.xRatio) || Float.isInfinite(w.xRatio)) w.xRatio = 0.02f;
+        if (Float.isNaN(w.yRatio) || Float.isInfinite(w.yRatio)) w.yRatio = 0.02f;
+        w.xRatio = Math.max(0.0f, Math.min(1.0f, w.xRatio));
+        w.yRatio = Math.max(0.0f, Math.min(1.0f, w.yRatio));
     }
 
     private static float clampScale(float value, float fallback) {

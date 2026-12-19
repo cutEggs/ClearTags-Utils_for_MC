@@ -1,0 +1,727 @@
+package com.cleartags.client.util;
+
+import com.cleartags.client.config.ClearTagsConfig;
+import com.cleartags.client.mixin.GuiGraphicsExtractorAccessor;
+import com.cleartags.client.render.ItemEspRenderer;
+import com.google.gson.reflect.TypeToken;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.AbstractFurnaceScreen;
+import net.minecraft.client.gui.screens.inventory.BrewingStandScreen;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CrafterScreen;
+import net.minecraft.client.gui.screens.inventory.DispenserScreen;
+import net.minecraft.client.gui.screens.inventory.HopperScreen;
+import net.minecraft.client.gui.screens.inventory.ShulkerBoxScreen;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.core.NonNullList;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.Container;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.level.block.AbstractFurnaceBlock;
+import net.minecraft.world.level.block.BarrelBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.BrewingStandBlock;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.CrafterBlock;
+import net.minecraft.world.level.block.DispenserBlock;
+import net.minecraft.world.level.block.HopperBlock;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.level.block.WallBannerBlock;
+import net.minecraft.world.level.block.WallSignBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Vector4f;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.reflect.Type;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Local client-side container memory & search engine:
+ * - Remembers items inside containers you open (per world/server & dimension, persisted to config/cleartags/chests/).
+ * - Matches live slots inside AbstractContainerScreen AND draws wall-piercing 3D highlight boxes over matching chests.
+ */
+public final class ChestSearchManager {
+    private static final Logger LOGGER = LoggerFactory.getLogger("cleartags");
+    private static final Path CHESTS_DIR = ClearTagsConfig.getDataDir().resolve("chests");
+    private static final int MAX_STORED_CONTAINERS = 1500;
+    private static final long INTERACT_WINDOW_MS = 3000L;
+    private static final double MAX_RENDER_DIST_SQ = 96.0 * 96.0;
+
+    private static String activeQuery = "";
+    private static String loadedWorldKey = "";
+    private static final Map<String, CachedContainer> containers = new LinkedHashMap<>();
+    private static boolean dirty = false;
+
+    // Last right-clicked container: for double chests, firstHalf = ChestType.RIGHT (slots 0..26), secondHalf = ChestType.LEFT (slots 27..53)
+    private static BlockPos lastInteractFirstHalf = null;
+    private static BlockPos lastInteractSecondHalf = null;
+    private static String lastInteractDim = "";
+    private static String lastInteractBlockName = "";
+    private static long lastInteractMs = 0L;
+
+    // Active screen's bound container (captured when screen first opens)
+    private static AbstractContainerScreen<?> boundScreen = null;
+    private static BlockPos boundFirstHalf = null;
+    private static BlockPos boundSecondHalf = null;
+    private static String boundDim = "";
+    private static String boundBlockName = "";
+    private static int boundOpenTicks = 0;
+
+    private ChestSearchManager() {}
+
+    public static final class CachedItem {
+        public String id = "";
+        public String name = "";
+        public String searchText = "";
+        public int count = 1;
+
+        public CachedItem() {}
+
+        public CachedItem(String id, String name, String searchText, int count) {
+            this.id = id;
+            this.name = name;
+            this.searchText = searchText;
+            this.count = count;
+        }
+    }
+
+    public static final class CachedContainer {
+        public String dimension = "minecraft:overworld";
+        public String blockName = "Chest";
+        public int x, y, z;
+        public boolean hasPartner = false;
+        public int px, py, pz;
+        public long updatedAt = 0L;
+        public List<CachedItem> items = new ArrayList<>();
+
+        public String key() {
+            return dimension + "@" + x + "," + y + "," + z;
+        }
+
+        public AABB bounds() {
+            if (!hasPartner) {
+                return new AABB(x, y, z, x + 1.0, y + 1.0, z + 1.0);
+            }
+            return new AABB(
+                Math.min(x, px), Math.min(y, py), Math.min(z, pz),
+                Math.max(x, px) + 1.0, Math.max(y, py) + 1.0, Math.max(z, pz) + 1.0
+            );
+        }
+
+        public Vec3 center() {
+            return bounds().getCenter();
+        }
+    }
+
+    public record SearchResult(CachedContainer container, int totalMatchingItems, List<String> matchedPreview, double distance) {}
+
+    public static String getQuery() {
+        return activeQuery;
+    }
+
+    public static void setQuery(String query) {
+        activeQuery = query != null ? query : "";
+    }
+
+    public static void clearQuery() {
+        activeQuery = "";
+    }
+
+    public static boolean hasActiveQuery() {
+        return activeQuery != null && !activeQuery.isBlank();
+    }
+
+    public static int getCachedCount() {
+        return containers.size();
+    }
+
+    public static void clearWorldCache(Minecraft mc) {
+        ensureLoadedForWorld(mc);
+        containers.clear();
+        dirty = true;
+        saveIfDirty();
+    }
+
+    public static void onClientTick(Minecraft mc) {
+        if (mc == null || mc.level == null || mc.player == null) {
+            saveIfDirty();
+            boundScreen = null;
+            return;
+        }
+        ensureLoadedForWorld(mc);
+
+        // If a container screen is currently open and bound to a world container, keep its snapshot synced
+        if (mc.gui.screen() instanceof AbstractContainerScreen<?> screen) {
+            if (screen != boundScreen) {
+                tryBindScreen(mc, screen);
+            }
+            if (screen == boundScreen && boundFirstHalf != null) {
+                boundOpenTicks++;
+                // Snapshot every tick for the first 15 ticks (covers multiplayer packet latency) and every 5 ticks after
+                if (boundOpenTicks <= 15 || mc.player.tickCount % 5 == 0) {
+                    snapshotBoundScreen(mc, screen);
+                }
+            }
+        } else if (boundScreen != null) {
+            boundScreen = null;
+            boundFirstHalf = null;
+            boundSecondHalf = null;
+            boundOpenTicks = 0;
+            saveIfDirty();
+        }
+
+        // Auto-prune vanished containers whenever their chunk is loaded (~1x/sec)
+        if (ClearTagsConfig.get().chestSearchEnabled && mc.player.tickCount % 20 == 0) {
+            pruneVanishedContainers(mc);
+        }
+    }
+
+    private static void pruneVanishedContainers(Minecraft mc) {
+        if (mc == null || mc.level == null || containers.isEmpty()) return;
+        String dim = mc.level.dimension().identifier().toString();
+        boolean removedAny = false;
+
+        Iterator<Map.Entry<String, CachedContainer>> it = containers.entrySet().iterator();
+        while (it.hasNext()) {
+            CachedContainer c = it.next().getValue();
+            if (c == null || !dim.equals(c.dimension)) continue;
+
+            if (isLoadedAndNotContainer(mc, c.x, c.y, c.z)) {
+                it.remove();
+                removedAny = true;
+                continue;
+            }
+            // Handle legacy double-chest entries where one half was broken while offline
+            if (c.hasPartner && isLoadedAndNotContainer(mc, c.px, c.py, c.pz)) {
+                it.remove();
+                removedAny = true;
+            }
+        }
+
+        if (removedAny) {
+            dirty = true;
+            saveIfDirty();
+        }
+    }
+
+    private static boolean isLoadedAndNotContainer(Minecraft mc, int x, int y, int z) {
+        if (mc.level.getChunkSource().getChunk(x >> 4, z >> 4, ChunkStatus.FULL, false) == null) {
+            return false;
+        }
+        BlockState state = mc.level.getBlockState(new BlockPos(x, y, z));
+        return !isTrackableContainerBlock(state);
+    }
+
+    public static void onUseBlock(Minecraft mc, BlockPos pos) {
+        if (mc == null || mc.level == null || pos == null || !ClearTagsConfig.get().chestSearchEnabled) return;
+        BlockState state = mc.level.getBlockState(pos);
+
+        // Support server sign/banner click-through plugins (clicking a sign mounted on a barrel/chest)
+        if (!isTrackableContainerBlock(state)) {
+            BlockPos behind = resolveAttachedContainerBehind(state, pos);
+            if (behind == null) return;
+            pos = behind;
+            state = mc.level.getBlockState(pos);
+            if (!isTrackableContainerBlock(state)) return;
+        }
+
+        BlockPos firstHalf = pos.immutable();
+        BlockPos secondHalf = null;
+        if (state.getBlock() instanceof ChestBlock && state.hasProperty(ChestBlock.TYPE)) {
+            ChestType type = state.getValue(ChestBlock.TYPE);
+            if (type != ChestType.SINGLE) {
+                Direction connected = ChestBlock.getConnectedDirection(state);
+                BlockPos other = pos.relative(connected).immutable();
+                // Vanilla ChestBlock.getBlockType: RIGHT = FIRST (slots 0..26), LEFT = SECOND (slots 27..53)
+                if (type == ChestType.RIGHT) {
+                    firstHalf = pos.immutable();
+                    secondHalf = other;
+                } else {
+                    firstHalf = other;
+                    secondHalf = pos.immutable();
+                }
+            }
+        }
+
+        lastInteractFirstHalf = firstHalf;
+        lastInteractSecondHalf = secondHalf;
+        lastInteractDim = mc.level.dimension().identifier().toString();
+        lastInteractBlockName = state.getBlock().getName().getString();
+        lastInteractMs = System.currentTimeMillis();
+    }
+
+    @Nullable
+    private static BlockPos resolveAttachedContainerBehind(BlockState state, BlockPos pos) {
+        Block b = state.getBlock();
+        if (b instanceof WallSignBlock && state.hasProperty(WallSignBlock.FACING)) {
+            return pos.relative(state.getValue(WallSignBlock.FACING).getOpposite());
+        }
+        if (b instanceof WallBannerBlock && state.hasProperty(WallBannerBlock.FACING)) {
+            return pos.relative(state.getValue(WallBannerBlock.FACING).getOpposite());
+        }
+        return null;
+    }
+
+    public static void onContainerScreenOpened(Minecraft mc, AbstractContainerScreen<?> screen) {
+        if (mc == null || screen == null) return;
+        ensureLoadedForWorld(mc);
+        if (screen != boundScreen) {
+            tryBindScreen(mc, screen);
+        }
+    }
+
+    public static void onBlockBroken(Minecraft mc, BlockPos pos) {
+        if (mc == null || mc.level == null || pos == null) return;
+        ensureLoadedForWorld(mc);
+        String dim = mc.level.dimension().identifier().toString();
+        // Removes ONLY the broken block's exact entry; if one half of a double chest is broken,
+        // the surviving half's independent 27-slot entry remains 100% accurate!
+        boolean removed = containers.values().removeIf(c ->
+            dim.equals(c.dimension)
+                && ((c.x == pos.getX() && c.y == pos.getY() && c.z == pos.getZ())
+                    || (c.hasPartner && c.px == pos.getX() && c.py == pos.getY() && c.pz == pos.getZ()))
+        );
+        if (removed) {
+            dirty = true;
+            saveIfDirty();
+        }
+    }
+
+    public static void onContainerScreenClosed(Minecraft mc, AbstractContainerScreen<?> screen) {
+        if (screen == boundScreen && boundFirstHalf != null) {
+            snapshotBoundScreen(mc, screen);
+            boundScreen = null;
+            boundFirstHalf = null;
+            boundSecondHalf = null;
+            boundOpenTicks = 0;
+            saveIfDirty();
+        }
+    }
+
+    private static boolean isStorageScreen(AbstractContainerScreen<?> screen) {
+        return screen instanceof ContainerScreen
+            || screen instanceof ShulkerBoxScreen
+            || screen instanceof HopperScreen
+            || screen instanceof DispenserScreen
+            || screen instanceof CrafterScreen
+            || screen instanceof AbstractFurnaceScreen<?>
+            || screen instanceof BrewingStandScreen;
+    }
+
+    private static void tryBindScreen(Minecraft mc, AbstractContainerScreen<?> screen) {
+        boundScreen = null;
+        boundFirstHalf = null;
+        boundSecondHalf = null;
+        boundOpenTicks = 0;
+
+        if (!ClearTagsConfig.get().chestSearchEnabled || mc.level == null || mc.player == null) return;
+        // Ignore non-storage screens (player inventory, creative, crafting, anvil, villager, etc.) without wiping pending click
+        if (!isStorageScreen(screen)) return;
+        if (lastInteractFirstHalf == null || System.currentTimeMillis() - lastInteractMs > INTERACT_WINDOW_MS) return;
+
+        BlockPos clickedPos = lastInteractFirstHalf;
+        BlockPos clickedSecond = lastInteractSecondHalf;
+        lastInteractFirstHalf = null;
+        lastInteractSecondHalf = null;
+
+        if (mc.player.position().distanceToSqr(clickedPos.getX() + 0.5, clickedPos.getY() + 0.5, clickedPos.getZ() + 0.5) > 7.5 * 7.5) {
+            return;
+        }
+        if (!mc.level.dimension().identifier().toString().equals(lastInteractDim)) {
+            return;
+        }
+
+        AbstractContainerMenu menu = screen.getMenu();
+        if (menu == null) return;
+        int externalSlots = 0;
+        Container playerInv = mc.player.getInventory();
+        for (Slot slot : menu.slots) {
+            if (slot != null && slot.container != playerInv) {
+                externalSlots++;
+            }
+        }
+        if (externalSlots <= 0) return;
+
+        // Only split double-chest slots (0..26 / 27..53) when menu actually has 54 external slots
+        BlockPos effectiveSecond = (clickedSecond != null && externalSlots >= 54) ? clickedSecond : null;
+
+        boundScreen = screen;
+        boundFirstHalf = clickedPos;
+        boundSecondHalf = effectiveSecond;
+        boundDim = lastInteractDim;
+        boundBlockName = lastInteractBlockName;
+        boundOpenTicks = 0;
+        snapshotBoundScreen(mc, screen);
+    }
+
+    private static void snapshotBoundScreen(Minecraft mc, AbstractContainerScreen<?> screen) {
+        if (mc == null || mc.player == null || boundFirstHalf == null) return;
+        AbstractContainerMenu menu = screen.getMenu();
+        if (menu == null) return;
+
+        Container playerInv = mc.player.getInventory();
+        boolean splitDoubleChest = (boundSecondHalf != null);
+        List<CachedItem> firstItems = new ArrayList<>();
+        List<CachedItem> secondItems = splitDoubleChest ? new ArrayList<>() : null;
+
+        for (Slot slot : menu.slots) {
+            if (slot == null || slot.container == playerInv) continue;
+            ItemStack stack = slot.getItem();
+            if (stack == null || stack.isEmpty()) continue;
+            Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+            String idPath = id != null ? id.getPath() : "";
+            String displayName = stack.getHoverName().getString();
+            String searchBlob = buildItemSearchBlob(stack);
+            CachedItem ci = new CachedItem(idPath, displayName, searchBlob, stack.getCount());
+
+            if (splitDoubleChest && slot.getContainerSlot() >= 27) {
+                secondItems.add(ci);
+            } else {
+                firstItems.add(ci);
+            }
+        }
+
+        String name = (boundBlockName != null && !boundBlockName.isBlank()) ? boundBlockName : "Chest";
+        long now = System.currentTimeMillis();
+
+        putSingleBlockContainer(boundDim, name, boundFirstHalf, firstItems, now);
+        if (splitDoubleChest) {
+            putSingleBlockContainer(boundDim, name, boundSecondHalf, secondItems, now);
+        }
+
+        while (containers.size() > MAX_STORED_CONTAINERS) {
+            String oldestKey = containers.keySet().iterator().next();
+            containers.remove(oldestKey);
+        }
+        dirty = true;
+    }
+
+    private static void putSingleBlockContainer(String dim, String blockName, BlockPos pos, List<CachedItem> items, long now) {
+        CachedContainer entry = new CachedContainer();
+        entry.dimension = dim;
+        entry.blockName = blockName;
+        entry.x = pos.getX();
+        entry.y = pos.getY();
+        entry.z = pos.getZ();
+        entry.hasPartner = false;
+        entry.updatedAt = now;
+        entry.items = items;
+
+        String key = entry.key();
+        containers.remove(key);
+        containers.put(key, entry);
+    }
+
+    public static boolean matchesItemStack(ItemStack stack, String query) {
+        if (stack == null || stack.isEmpty() || query == null || query.isBlank()) return false;
+        String blob = buildItemSearchBlob(stack);
+        return matchesTokens(blob, query);
+    }
+
+    private static boolean matchesTokens(String lowerBlob, String query) {
+        if (lowerBlob == null || lowerBlob.isEmpty() || query == null || query.isBlank()) return false;
+        String[] tokens = query.trim().toLowerCase(Locale.ROOT).split("\\s+");
+        for (String token : tokens) {
+            if (token.isEmpty()) continue;
+            if (!lowerBlob.contains(token)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public static String buildItemSearchBlob(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder(96);
+        sb.append(stack.getHoverName().getString().toLowerCase(Locale.ROOT)).append(' ');
+        Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (id != null) {
+            sb.append(id.getPath().toLowerCase(Locale.ROOT)).append(' ');
+            sb.append(id.getPath().replace('_', ' ').toLowerCase(Locale.ROOT)).append(' ');
+        }
+        appendEnchantments(stack.get(DataComponents.ENCHANTMENTS), sb);
+        appendEnchantments(stack.get(DataComponents.STORED_ENCHANTMENTS), sb);
+
+        // Also index items stored inside Shulker Boxes!
+        ItemContainerContents container = stack.get(DataComponents.CONTAINER);
+        if (container != null) {
+            NonNullList<ItemStack> inner = NonNullList.withSize(27, ItemStack.EMPTY);
+            container.copyInto(inner);
+            for (ItemStack sub : inner) {
+                if (sub != null && !sub.isEmpty()) {
+                    sb.append(sub.getHoverName().getString().toLowerCase(Locale.ROOT)).append(' ');
+                    Identifier subId = BuiltInRegistries.ITEM.getKey(sub.getItem());
+                    if (subId != null) {
+                        sb.append(subId.getPath().toLowerCase(Locale.ROOT)).append(' ');
+                    }
+                    appendEnchantments(sub.get(DataComponents.ENCHANTMENTS), sb);
+                    appendEnchantments(sub.get(DataComponents.STORED_ENCHANTMENTS), sb);
+                }
+            }
+        }
+        return sb.toString();
+    }
+
+    private static void appendEnchantments(ItemEnchantments enchants, StringBuilder sb) {
+        if (enchants == null || enchants.isEmpty()) return;
+        for (Holder<Enchantment> holder : enchants.keySet()) {
+            int lvl = enchants.getLevel(holder);
+            holder.unwrapKey().ifPresent(key -> {
+                String path = key.identifier().getPath().toLowerCase(Locale.ROOT);
+                sb.append(path).append(' ').append(path.replace('_', ' ')).append(' ').append(lvl).append(' ');
+            });
+            sb.append(holder.value().description().getString().toLowerCase(Locale.ROOT)).append(' ');
+        }
+    }
+
+    public static List<SearchResult> findMatchingContainers(Minecraft mc, String query) {
+        List<SearchResult> out = new ArrayList<>();
+        if (mc == null || mc.level == null || mc.player == null || query == null || query.isBlank()) {
+            return out;
+        }
+        ensureLoadedForWorld(mc);
+        String dim = mc.level.dimension().identifier().toString();
+        Vec3 playerPos = mc.player.position();
+        Set<String> visited = new HashSet<>();
+
+        for (CachedContainer c : containers.values()) {
+            if (!dim.equals(c.dimension) || visited.contains(c.key())) continue;
+
+            // Visually merge connected double-chest halves when currently connected in the loaded level
+            CachedContainer partner = findConnectedPartnerContainer(mc, dim, c);
+            visited.add(c.key());
+            if (partner != null) {
+                visited.add(partner.key());
+            }
+
+            int total = 0;
+            List<String> preview = new ArrayList<>();
+            total += collectMatches(c, query, preview);
+            if (partner != null) {
+                total += collectMatches(partner, query, preview);
+            }
+            if (total > 0) {
+                CachedContainer display = makeDisplayContainer(mc, c, partner);
+                double dist = display.center().distanceTo(playerPos);
+                out.add(new SearchResult(display, total, preview, dist));
+            }
+        }
+        out.sort(Comparator.comparingDouble(SearchResult::distance));
+        return out;
+    }
+
+    public static void renderHudOverlay(GuiGraphicsExtractor graphics, Minecraft mc, Vec3 camPos, Matrix4f viewProj) {
+        if (!ClearTagsConfig.get().chestSearchEnabled || !hasActiveQuery()) return;
+        if (mc == null || mc.level == null || mc.player == null) return;
+        ensureLoadedForWorld(mc);
+
+        String dim = mc.level.dimension().identifier().toString();
+        List<SearchResult> matches = new ArrayList<>();
+        Set<String> visited = new HashSet<>();
+
+        for (CachedContainer c : containers.values()) {
+            if (!dim.equals(c.dimension) || visited.contains(c.key())) continue;
+
+            CachedContainer partner = findConnectedPartnerContainer(mc, dim, c);
+            visited.add(c.key());
+            if (partner != null) {
+                visited.add(partner.key());
+            }
+
+            CachedContainer display = makeDisplayContainer(mc, c, partner);
+            double distSq = display.center().distanceToSqr(camPos);
+            if (distSq > MAX_RENDER_DIST_SQ) continue;
+
+            int total = collectMatches(c, activeQuery, null)
+                + (partner != null ? collectMatches(partner, activeQuery, null) : 0);
+            if (total > 0) {
+                matches.add(new SearchResult(display, total, List.of(), Math.sqrt(distSq)));
+            }
+        }
+        if (matches.isEmpty()) return;
+
+        // Farthest first
+        matches.sort((a, b) -> Double.compare(b.distance(), a.distance()));
+
+        GuiRenderState guiState = ((GuiGraphicsExtractorAccessor) graphics).cleartags$getGuiRenderState();
+        int guiW = graphics.guiWidth();
+        int guiH = graphics.guiHeight();
+        float pxPerGuiX = (float) mc.getWindow().getWidth() / Math.max(1, guiW);
+        float pxPerGuiY = (float) mc.getWindow().getHeight() / Math.max(1, guiH);
+        Font font = mc.font;
+
+        for (SearchResult res : matches) {
+            AABB box = res.container().bounds().inflate(0.01);
+            ItemEspRenderer.drawProjectedBox(
+                guiState, box, camPos, viewProj, guiW, guiH,
+                pxPerGuiX, pxPerGuiY, 1.15f, 0xEE55FFFF, 0x3800D4FF
+            );
+
+            // Draw compact count & distance pill centered on the chest
+            Vec3 center = box.getCenter();
+            Vector4f clip = new Vector4f(
+                (float) (center.x - camPos.x),
+                (float) (center.y - camPos.y),
+                (float) (center.z - camPos.z),
+                1.0f
+            ).mul(viewProj);
+            if (clip.w > 0.05f) {
+                float sx = (clip.x / clip.w * 0.5f + 0.5f) * guiW;
+                float sy = (0.5f - clip.y / clip.w * 0.5f) * guiH;
+                if (sx >= -40 && sx <= guiW + 40 && sy >= -20 && sy <= guiH + 20) {
+                    String tag = res.totalMatchingItems() + "x (" + Math.round(res.distance()) + "m)";
+                    int tw = font.width(tag);
+                    int ix = Math.round(sx - tw * 0.5f);
+                    int iy = Math.round(sy - font.lineHeight * 0.5f);
+                    graphics.fill(ix - 3, iy - 2, ix + tw + 3, iy + font.lineHeight + 1, 0xBB09111B);
+                    graphics.outline(ix - 3, iy - 2, tw + 6, font.lineHeight + 3, 0xCC55FFFF);
+                    graphics.text(font, tag, ix, iy, 0xFF55FFFF, true);
+                }
+            }
+        }
+    }
+
+    private static int collectMatches(CachedContainer c, String query, @Nullable List<String> previewOut) {
+        int total = 0;
+        for (CachedItem item : c.items) {
+            if (matchesTokens(item.searchText, query)) {
+                total += Math.max(1, item.count);
+                if (previewOut != null && previewOut.size() < 3) {
+                    previewOut.add(item.count + "x " + item.name);
+                }
+            }
+        }
+        return total;
+    }
+
+    @Nullable
+    private static CachedContainer findConnectedPartnerContainer(Minecraft mc, String dim, CachedContainer c) {
+        if (c.hasPartner || mc == null || mc.level == null) return null;
+        BlockPos partnerPos = getConnectedPartnerBlockPos(mc, c.x, c.y, c.z);
+        if (partnerPos == null) return null;
+        return containers.get(dim + "@" + partnerPos.getX() + "," + partnerPos.getY() + "," + partnerPos.getZ());
+    }
+
+    @Nullable
+    private static BlockPos getConnectedPartnerBlockPos(Minecraft mc, int x, int y, int z) {
+        if (mc.level.getChunkSource().getChunk(x >> 4, z >> 4, ChunkStatus.FULL, false) == null) {
+            return null;
+        }
+        BlockPos pos = new BlockPos(x, y, z);
+        BlockState state = mc.level.getBlockState(pos);
+        if (state.getBlock() instanceof ChestBlock && state.hasProperty(ChestBlock.TYPE)) {
+            ChestType type = state.getValue(ChestBlock.TYPE);
+            if (type != ChestType.SINGLE) {
+                return pos.relative(ChestBlock.getConnectedDirection(state));
+            }
+        }
+        return null;
+    }
+
+    private static CachedContainer makeDisplayContainer(Minecraft mc, CachedContainer base, @Nullable CachedContainer partner) {
+        if (base.hasPartner) return base;
+        BlockPos partnerPos = partner != null
+            ? new BlockPos(partner.x, partner.y, partner.z)
+            : getConnectedPartnerBlockPos(mc, base.x, base.y, base.z);
+        if (partnerPos == null) return base;
+
+        CachedContainer merged = new CachedContainer();
+        merged.dimension = base.dimension;
+        merged.blockName = base.blockName;
+        merged.x = base.x;
+        merged.y = base.y;
+        merged.z = base.z;
+        merged.hasPartner = true;
+        merged.px = partnerPos.getX();
+        merged.py = partnerPos.getY();
+        merged.pz = partnerPos.getZ();
+        return merged;
+    }
+
+    private static boolean isTrackableContainerBlock(BlockState state) {
+        Block b = state.getBlock();
+        return b instanceof ChestBlock
+            || b instanceof BarrelBlock
+            || b instanceof ShulkerBoxBlock
+            || b instanceof HopperBlock
+            || b instanceof DispenserBlock
+            || b instanceof CrafterBlock
+            || b instanceof AbstractFurnaceBlock
+            || b instanceof BrewingStandBlock;
+    }
+
+    private static void ensureLoadedForWorld(Minecraft mc) {
+        String key = TpsTracker.getWorldSessionKey(mc);
+        if (key.equals(loadedWorldKey)) return;
+        saveIfDirty();
+        loadedWorldKey = key;
+        containers.clear();
+
+        Path file = resolveCachePath(key);
+        if (!Files.exists(file)) return;
+        try {
+            String json = Files.readString(file);
+            Type listType = new TypeToken<List<CachedContainer>>() {}.getType();
+            List<CachedContainer> list = ClearTagsConfig.gson().fromJson(json, listType);
+            if (list != null) {
+                for (CachedContainer c : list) {
+                    if (c != null && c.dimension != null && c.items != null) {
+                        containers.put(c.key(), c);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            LOGGER.warn("Failed to load chest cache for {}", key, e);
+        }
+    }
+
+    public static void saveIfDirty() {
+        if (!dirty || loadedWorldKey.isEmpty()) return;
+        dirty = false;
+        try {
+            Files.createDirectories(CHESTS_DIR);
+            Path file = resolveCachePath(loadedWorldKey);
+            Files.writeString(file, ClearTagsConfig.gson().toJson(new ArrayList<>(containers.values())));
+        } catch (Exception e) {
+            LOGGER.warn("Failed to save chest cache for {}", loadedWorldKey, e);
+        }
+    }
+
+    private static Path resolveCachePath(String worldKey) {
+        String safe = worldKey.replaceAll("[^A-Za-z0-9._-]+", "_");
+        if (safe.length() > 64) {
+            safe = safe.substring(0, 64);
+        }
+        return CHESTS_DIR.resolve(safe + ".json");
+    }
+}

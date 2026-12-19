@@ -30,7 +30,7 @@ public final class UpdateChecker {
     private static final String REPO_SLUG = "cutEggs/ClearTags-Utils_for_MC";
     private static final String LATEST_RELEASE_API = "https://api.github.com/repos/" + REPO_SLUG + "/releases/latest";
     private static final String FALLBACK_RELEASES_URL = "https://github.com/" + REPO_SLUG + "/releases/latest";
-    private static final Pattern SEMVER_PATTERN = Pattern.compile("(\\d+(?:\\.\\d+)+)");
+    private static final Pattern SEMVER_PATTERN = Pattern.compile("(\\d+(?:\\.\\d+)+[a-zA-Z]?)");
     private static final int JOIN_NOTIFY_DELAY_TICKS = 50; // ~2.5s after entering world so MOTD doesn't bury it
 
     private static volatile boolean checkStarted = false;
@@ -158,7 +158,7 @@ public final class UpdateChecker {
         return FabricLoader.getInstance()
             .getModContainer(ClearTagsClient.MOD_ID)
             .map(container -> container.getMetadata().getVersion().getFriendlyString())
-            .orElse("1.0.5.2");
+            .orElse("1.1.0a");
     }
 
     private static String getStringOrNull(JsonObject obj, String key) {
@@ -174,8 +174,10 @@ public final class UpdateChecker {
     }
 
     static int compareVersions(String a, String b) {
-        String[] partsA = a.split("\\.");
-        String[] partsB = b.split("\\.");
+        String numA = stripTrailingLetter(a);
+        String numB = stripTrailingLetter(b);
+        String[] partsA = numA.split("\\.");
+        String[] partsB = numB.split("\\.");
         int len = Math.max(partsA.length, partsB.length);
         for (int i = 0; i < len; i++) {
             int va = i < partsA.length ? parseIntSafe(partsA[i]) : 0;
@@ -184,7 +186,25 @@ public final class UpdateChecker {
                 return Integer.compare(va, vb);
             }
         }
-        return 0;
+        char sufA = trailingLetter(a);
+        char sufB = trailingLetter(b);
+        if (sufA == sufB) return 0;
+        // No suffix (final release, e.g. 1.1.0) sorts higher than alpha/beta letter suffix (e.g. 1.1.0a < 1.1.0b < 1.1.0)
+        if (sufA == 0) return 1;
+        if (sufB == 0) return -1;
+        return Character.compare(sufA, sufB);
+    }
+
+    private static String stripTrailingLetter(String s) {
+        if (s == null || s.isEmpty()) return "";
+        char last = s.charAt(s.length() - 1);
+        return Character.isLetter(last) ? s.substring(0, s.length() - 1) : s;
+    }
+
+    private static char trailingLetter(String s) {
+        if (s == null || s.isEmpty()) return 0;
+        char last = s.charAt(s.length() - 1);
+        return Character.isLetter(last) ? Character.toLowerCase(last) : 0;
     }
 
     private static int parseIntSafe(String s) {

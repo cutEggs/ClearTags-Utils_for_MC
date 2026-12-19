@@ -1,5 +1,6 @@
 package com.cleartags.client.mixin;
 
+import com.cleartags.client.render.BlockSearcherRenderer;
 import com.cleartags.client.render.BreakIndicatorRenderer;
 import com.cleartags.client.render.ItemEspRenderer;
 import com.cleartags.client.render.ParticleBlockEspRenderer;
@@ -50,6 +51,7 @@ public abstract class LevelRendererMixin {
         Minecraft mc = Minecraft.getInstance();
         BreakIndicatorRenderer.submitOutlines(mc, poseStack, submitNodeCollector, levelRenderState);
         ParticleBlockEspRenderer.submitOutlines(mc, poseStack, submitNodeCollector, levelRenderState);
+        BlockSearcherRenderer.submitOutlines(mc, poseStack, submitNodeCollector, levelRenderState);
 
         BlockOutlineRenderState outline = levelRenderState.blockOutlineRenderState;
         if (outline != null && BreakIndicatorRenderer.shouldHideVanillaOutline(mc, outline.pos())) {
@@ -63,6 +65,7 @@ public abstract class LevelRendererMixin {
             Minecraft mc = Minecraft.getInstance();
             BreakIndicatorRenderer.collectGizmos(mc);
             ParticleBlockEspRenderer.collectGizmos(mc);
+            BlockSearcherRenderer.collectGizmos(mc);
             ItemEspRenderer.collectGizmos(mc);
         }
     }

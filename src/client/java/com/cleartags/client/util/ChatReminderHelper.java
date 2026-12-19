@@ -34,7 +34,12 @@ public final class ChatReminderHelper {
      *   (Self ID live animated Chroma is applied per-line in ChatComponentMixin.)
      */
     public static Component processIncomingChat(Component original) {
-        if (original == null || !ClearTagsConfig.get().chatReminder) {
+        if (original == null) {
+            return original;
+        }
+        ClearTagsConfig cfg = ClearTagsConfig.get();
+        boolean hasActiveKeywords = hasEnabledKeywordRules(cfg);
+        if (!cfg.chatReminder && !hasActiveKeywords) {
             return original;
         }
 
@@ -62,8 +67,9 @@ public final class ChatReminderHelper {
             return original;
         }
 
+        boolean dinged = false;
         // 1. Mention & incoming whisper ding check (skip outgoing whispers for ding)
-        if (!isOutgoingWhisper(original, plain, myName)) {
+        if (cfg.chatReminder && !isOutgoingWhisper(original, plain, myName)) {
             boolean incomingWhisper = isIncomingWhisper(original, plain, myName);
             Pattern namePattern = getNamePattern(myName);
 
@@ -89,16 +95,36 @@ public final class ChatReminderHelper {
             if (incomingWhisper || mentioned) {
                 float pitch = incomingWhisper ? 1.40f : 1.20f;
                 mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, pitch, 0.85f));
+                dinged = true;
             }
         }
 
-        // 2. Highlight friends' IDs in aqua/light-blue (#55CCFF), handling per-character server gradient spans cleanly
-        return highlightFriendsInComponent(original, myName);
+        // 2. Highlight friends' IDs (#55CCFF) and custom keyword rules across span boundaries
+        return applyHighlightsAndKeywordAlerts(mc, original, myName, cfg, dinged);
     }
 
-    private static Component highlightFriendsInComponent(Component original, String myName) {
-        List<String> friends = ClearTagsConfig.get().friends;
-        if (friends == null || friends.isEmpty()) {
+    private static boolean hasEnabledKeywordRules(ClearTagsConfig cfg) {
+        if (cfg.chatKeywordRules == null || cfg.chatKeywordRules.isEmpty()) return false;
+        for (ClearTagsConfig.ChatKeywordRule r : cfg.chatKeywordRules) {
+            if (r != null && r.enabled && r.keyword != null && !r.keyword.isBlank()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Component applyHighlightsAndKeywordAlerts(
+        Minecraft mc,
+        Component original,
+        String myName,
+        ClearTagsConfig cfg,
+        boolean alreadyDinged
+    ) {
+        List<String> friends = cfg.chatReminder ? cfg.friends : null;
+        List<ClearTagsConfig.ChatKeywordRule> rules = cfg.chatKeywordRules;
+        boolean checkFriends = friends != null && !friends.isEmpty();
+        boolean checkRules = hasEnabledKeywordRules(cfg);
+        if (!checkFriends && !checkRules) {
             return original;
         }
 
@@ -115,30 +141,70 @@ public final class ChatReminderHelper {
         if (plain.isEmpty()) return original;
 
         int len = plain.length();
-        boolean[] friendMask = null;
+        // 0 = unchanged, >0 = RGB | 0x01000000 (bit 25 = bold for keyword highlight)
+        int[] colorMask = null;
+        boolean keywordSoundTriggered = false;
 
-        for (String friend : friends) {
-            if (friend == null || friend.isBlank() || friend.equalsIgnoreCase(myName)) continue;
-            String needle = friend.trim();
-            int nLen = needle.length();
-            if (nLen == 0 || nLen > len) continue;
-            for (int idx = 0; idx <= len - nLen; idx++) {
-                if (plain.regionMatches(true, idx, needle, 0, nLen)) {
-                    boolean startOk = (idx == 0) || !isIdChar(plain.charAt(idx - 1));
-                    boolean endOk = (idx + nLen == len) || !isIdChar(plain.charAt(idx + nLen));
-                    if (startOk && endOk) {
-                        if (friendMask == null) {
-                            friendMask = new boolean[len];
+        // First apply custom keyword rules (friends override on exact ID matches if overlapping)
+        if (checkRules) {
+            for (ClearTagsConfig.ChatKeywordRule rule : rules) {
+                if (rule == null || !rule.enabled || rule.keyword == null || rule.keyword.isBlank()) continue;
+                String needle = rule.keyword.trim();
+                int nLen = needle.length();
+                if (nLen == 0 || nLen > len) continue;
+
+                boolean matchedThisRule = false;
+                for (int idx = 0; idx <= len - nLen; idx++) {
+                    if (plain.regionMatches(true, idx, needle, 0, nLen)) {
+                        if (colorMask == null) {
+                            colorMask = new int[len];
                         }
+                        int encoded = (rule.colorRgb & 0xFFFFFF) | 0x03000000; // flag set + bold
                         for (int k = idx; k < idx + nLen; k++) {
-                            friendMask[k] = true;
+                            if (colorMask[k] == 0) {
+                                colorMask[k] = encoded;
+                            }
+                        }
+                        matchedThisRule = true;
+                        idx += nLen - 1;
+                    }
+                }
+                if (matchedThisRule && rule.playSound) {
+                    keywordSoundTriggered = true;
+                }
+            }
+        }
+
+        if (keywordSoundTriggered && !alreadyDinged) {
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BELL.value(), 1.35f, 0.85f));
+        }
+
+        // Then apply friend ID light-blue highlight
+        if (checkFriends) {
+            int friendEncoded = (FRIEND_CHAT_COLOR.getValue() & 0xFFFFFF) | 0x01000000;
+            for (String friend : friends) {
+                if (friend == null || friend.isBlank() || friend.equalsIgnoreCase(myName)) continue;
+                String needle = friend.trim();
+                int nLen = needle.length();
+                if (nLen == 0 || nLen > len) continue;
+                for (int idx = 0; idx <= len - nLen; idx++) {
+                    if (plain.regionMatches(true, idx, needle, 0, nLen)) {
+                        boolean startOk = (idx == 0) || !isIdChar(plain.charAt(idx - 1));
+                        boolean endOk = (idx + nLen == len) || !isIdChar(plain.charAt(idx + nLen));
+                        if (startOk && endOk) {
+                            if (colorMask == null) {
+                                colorMask = new int[len];
+                            }
+                            for (int k = idx; k < idx + nLen; k++) {
+                                colorMask[k] = friendEncoded;
+                            }
                         }
                     }
                 }
             }
         }
 
-        if (friendMask == null) {
+        if (colorMask == null) {
             return original;
         }
 
@@ -148,16 +214,22 @@ public final class ChatReminderHelper {
             String text = span.text();
             int spanLen = text.length();
             int runStart = 0;
-            boolean runFriend = friendMask[cursor];
+            int runVal = colorMask[cursor];
 
             for (int i = 1; i <= spanLen; i++) {
-                boolean curFriend = (i < spanLen) && friendMask[cursor + i];
-                if (i == spanLen || curFriend != runFriend) {
+                int curVal = (i < spanLen) ? colorMask[cursor + i] : -1;
+                if (i == spanLen || curVal != runVal) {
                     String segment = text.substring(runStart, i);
-                    Style st = runFriend ? span.style().withColor(FRIEND_CHAT_COLOR) : span.style();
+                    Style st = span.style();
+                    if (runVal != 0) {
+                        st = st.withColor(TextColor.fromRgb(runVal & 0xFFFFFF));
+                        if ((runVal & 0x02000000) != 0) {
+                            st = st.withBold(true);
+                        }
+                    }
                     rebuilt.append(Component.literal(segment).setStyle(st));
                     runStart = i;
-                    runFriend = curFriend;
+                    runVal = curVal;
                 }
             }
             cursor += spanLen;

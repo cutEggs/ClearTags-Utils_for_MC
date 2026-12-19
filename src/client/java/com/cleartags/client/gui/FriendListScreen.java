@@ -2,6 +2,7 @@ package com.cleartags.client.gui;
 
 import com.cleartags.client.config.ClearTagsConfig;
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -22,6 +23,8 @@ public class FriendListScreen extends Screen {
     private int page = 0;
 
     private EditBox inputBox;
+    @Nullable
+    private String pendingDeleteFriend = null;
     private int panelLeft;
     private int listTop;
     private int panelW;
@@ -72,12 +75,24 @@ public class FriendListScreen extends Screen {
         for (int i = startIndex; i < endIndex; i++) {
             String friendName = friends.get(i);
             int rowY = this.listTop + (i - startIndex) * rowStep;
+            boolean confirming = friendName.equals(pendingDeleteFriend);
 
             this.addRenderableWidget(
-                Button.builder(Component.translatable("button.cleartags.clear_slot"), btn -> {
-                    ClearTagsConfig.get().removeFriend(friendName);
-                    reopenAtPage(this.page);
-                }).bounds(panelLeft + panelW - delBtnW, rowY, delBtnW, 20).build()
+                Button.builder(
+                    confirming
+                        ? Component.translatable("button.cleartags.sure").withStyle(ChatFormatting.RED)
+                        : Component.translatable("button.cleartags.clear_slot"),
+                    btn -> {
+                        if (!friendName.equals(pendingDeleteFriend)) {
+                            pendingDeleteFriend = friendName;
+                            rebuildWidgets();
+                        } else {
+                            pendingDeleteFriend = null;
+                            ClearTagsConfig.get().removeFriend(friendName);
+                            reopenAtPage(this.page);
+                        }
+                    }
+                ).bounds(panelLeft + panelW - delBtnW, rowY, delBtnW, 20).build()
             );
         }
 
