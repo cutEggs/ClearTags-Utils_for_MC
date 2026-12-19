@@ -4,6 +4,7 @@ import com.cleartags.client.config.ClearTagsConfig;
 import com.cleartags.client.config.ClearTagsConfig.HoverHighlightMode;
 import com.cleartags.client.render.ShulkerBoxPreviewRenderer;
 import com.cleartags.client.util.ChestSearchManager;
+import com.cleartags.client.util.ContainerSearchBoxHost;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -12,6 +13,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -32,7 +34,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(AbstractContainerScreen.class)
-public abstract class AbstractContainerScreenMixin extends Screen {
+public abstract class AbstractContainerScreenMixin extends Screen implements ContainerSearchBoxHost {
     @Shadow
     protected int leftPos;
 
@@ -56,6 +58,12 @@ public abstract class AbstractContainerScreenMixin extends Screen {
 
     @Unique
     private long cleartags$lastSearchClickMs = 0L;
+
+    @Unique
+    private int cleartags$lastLayoutLeftPos = Integer.MIN_VALUE;
+
+    @Unique
+    private int cleartags$lastLayoutTopPos = Integer.MIN_VALUE;
 
     protected AbstractContainerScreenMixin(Component title) {
         super(title);
@@ -107,6 +115,81 @@ public abstract class AbstractContainerScreenMixin extends Screen {
         }).bounds(bx + boxW + 2, by, clearW, boxH).build();
         clearBtn.visible = ChestSearchManager.hasActiveQuery();
         this.cleartags$clearSearchBtn = this.addRenderableWidget(clearBtn);
+        this.cleartags$lastLayoutLeftPos = this.leftPos;
+        this.cleartags$lastLayoutTopPos = this.topPos;
+    }
+
+    @Unique
+    private void cleartags$repositionSearchBoxIfMoved() {
+        if (this.cleartags$searchBox == null) return;
+        if (this.leftPos == this.cleartags$lastLayoutLeftPos && this.topPos == this.cleartags$lastLayoutTopPos) return;
+        this.cleartags$lastLayoutLeftPos = this.leftPos;
+        this.cleartags$lastLayoutTopPos = this.topPos;
+
+        int boxW = this.cleartags$searchBox.getWidth();
+        int clearW = this.cleartags$clearSearchBtn != null ? this.cleartags$clearSearchBtn.getWidth() : 16;
+        int boxH = this.cleartags$searchBox.getHeight();
+        int totalW = boxW + clearW + 2;
+        int bx = Math.min(this.width - totalW - 4, this.leftPos + this.imageWidth - totalW);
+        int by = Math.max(4, this.topPos - boxH - 4);
+        this.cleartags$searchBox.setX(bx);
+        this.cleartags$searchBox.setY(by);
+        if (this.cleartags$clearSearchBtn != null) {
+            this.cleartags$clearSearchBtn.setX(bx + boxW + 2);
+            this.cleartags$clearSearchBtn.setY(by);
+        }
+    }
+
+    @Override
+    public boolean cleartags$isSearchBoxFocused() {
+        return this.cleartags$searchBox != null && this.cleartags$searchBox.isFocused();
+    }
+
+    @Override
+    public boolean cleartags$isMouseOverSearchUi(double mouseX, double mouseY) {
+        if (this.cleartags$searchBox != null
+            && mouseX >= this.cleartags$searchBox.getX()
+            && mouseX <= this.cleartags$searchBox.getX() + this.cleartags$searchBox.getWidth()
+            && mouseY >= this.cleartags$searchBox.getY()
+            && mouseY <= this.cleartags$searchBox.getY() + this.cleartags$searchBox.getHeight()) {
+            return true;
+        }
+        return this.cleartags$clearSearchBtn != null
+            && this.cleartags$clearSearchBtn.visible
+            && mouseX >= this.cleartags$clearSearchBtn.getX()
+            && mouseX <= this.cleartags$clearSearchBtn.getX() + this.cleartags$clearSearchBtn.getWidth()
+            && mouseY >= this.cleartags$clearSearchBtn.getY()
+            && mouseY <= this.cleartags$clearSearchBtn.getY() + this.cleartags$clearSearchBtn.getHeight();
+    }
+
+    @Override
+    public void cleartags$unfocusSearchBox() {
+        if (this.cleartags$searchBox != null && this.cleartags$searchBox.isFocused()) {
+            this.cleartags$searchBox.setFocused(false);
+            if (this.getFocused() == this.cleartags$searchBox) {
+                this.setFocused(null);
+            }
+        }
+    }
+
+    @Override
+    public boolean cleartags$handleSearchKeyPressed(KeyEvent event) {
+        if (this.cleartags$searchBox == null || !this.cleartags$searchBox.isFocused()) return false;
+        if (event.key() == InputConstants.KEY_ESCAPE
+            || event.key() == InputConstants.KEY_RETURN
+            || event.key() == InputConstants.KEY_NUMPADENTER) {
+            cleartags$unfocusSearchBox();
+            return true;
+        }
+        this.cleartags$searchBox.keyPressed(event);
+        return true;
+    }
+
+    @Override
+    public boolean cleartags$handleSearchCharTyped(CharacterEvent event) {
+        if (this.cleartags$searchBox == null || !this.cleartags$searchBox.isFocused()) return false;
+        this.cleartags$searchBox.charTyped(event);
+        return true;
     }
 
     @Unique
@@ -116,11 +199,16 @@ public abstract class AbstractContainerScreenMixin extends Screen {
         box.setHint(Component.translatable(exact ? "field.cleartags.chest_search_exact" : "field.cleartags.chest_search"));
     }
 
-    @Inject(method = "mouseClicked", at = @At("HEAD"))
+    @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
     private void cleartags$onSearchBoxDoubleClick(MouseButtonEvent event, boolean isDoubleClick, CallbackInfoReturnable<Boolean> cir) {
-        if (this.cleartags$searchBox == null || event.button() != InputConstants.MOUSE_BUTTON_LEFT) return;
+        if (this.cleartags$searchBox == null) return;
         double mx = event.x();
         double my = event.y();
+        if (!cleartags$isMouseOverSearchUi(mx, my)) {
+            cleartags$unfocusSearchBox();
+            return;
+        }
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return;
         if (mx >= this.cleartags$searchBox.getX()
             && mx <= this.cleartags$searchBox.getX() + this.cleartags$searchBox.getWidth()
             && my >= this.cleartags$searchBox.getY()
@@ -130,18 +218,28 @@ public abstract class AbstractContainerScreenMixin extends Screen {
                 this.cleartags$lastSearchClickMs = 0L;
                 ChestSearchManager.toggleExactMatch();
                 cleartags$applySearchBoxStyle(this.cleartags$searchBox);
+                this.setFocused(this.cleartags$searchBox);
+                this.cleartags$searchBox.setFocused(true);
+                this.cleartags$searchBox.setHighlightPos(this.cleartags$searchBox.getCursorPosition());
                 if (this.minecraft != null) {
                     this.minecraft.getSoundManager().play(
                         SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), ChestSearchManager.isExactMatch() ? 1.25f : 0.9f)
                     );
                 }
+                // Consume the 2nd click so EditBox does not double-click word-select/highlight the text (drag-select still works)
+                cir.setReturnValue(true);
             } else {
                 this.cleartags$lastSearchClickMs = now;
             }
         }
     }
 
-    @Inject(method = "extractRenderState", at = @At("TAIL"))
+    @Inject(method = "extractContents", at = @At("HEAD"))
+    private void cleartags$syncSearchBoxLayout(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
+        cleartags$repositionSearchBoxIfMoved();
+    }
+
+    @Inject(method = "extractContents", at = @At("TAIL"))
     private void cleartags$renderExactSearchBorder(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
         if (this.cleartags$searchBox != null && ChestSearchManager.isExactMatch()) {
             graphics.outline(
@@ -156,19 +254,9 @@ public abstract class AbstractContainerScreenMixin extends Screen {
 
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
     private void cleartags$handleSearchKeys(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
-        if (this.cleartags$searchBox == null || !this.cleartags$searchBox.isFocused()) return;
-
-        if (event.key() == InputConstants.KEY_ESCAPE
-            || event.key() == InputConstants.KEY_RETURN
-            || event.key() == InputConstants.KEY_NUMPADENTER) {
-            this.cleartags$searchBox.setFocused(false);
-            this.setFocused(null);
-            cir.setReturnValue(true);
-            return;
+        if (cleartags$isSearchBoxFocused()) {
+            cir.setReturnValue(cleartags$handleSearchKeyPressed(event));
         }
-        // Swallow all typing keys (including 'E' / hotbar keys) while editing the search query
-        this.cleartags$searchBox.keyPressed(event);
-        cir.setReturnValue(true);
     }
 
     @Inject(method = "extractSlot", at = @At("TAIL"))

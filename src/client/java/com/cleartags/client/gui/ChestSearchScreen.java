@@ -134,6 +134,9 @@ public class ChestSearchScreen extends Screen {
                     lastSearchClickMs = 0L;
                     ChestSearchManager.toggleExactMatch();
                     applySearchStyle();
+                    this.setFocused(this.searchBox);
+                    this.searchBox.setFocused(true);
+                    this.searchBox.setHighlightPos(this.searchBox.getCursorPosition());
                     this.page = 0;
                     refreshResults();
                     if (this.minecraft != null) {
@@ -141,6 +144,8 @@ public class ChestSearchScreen extends Screen {
                             SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), ChestSearchManager.isExactMatch() ? 1.25f : 0.9f)
                         );
                     }
+                    // Consume the 2nd click so double-clicking toggles Exact mode without highlighting the word
+                    return true;
                 } else {
                     lastSearchClickMs = now;
                 }
