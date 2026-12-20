@@ -54,8 +54,8 @@ public final class ClearTagsConfig {
 
     public int configVersion = 0;
     public boolean autoScale = true;
-    public float nearTagScale = 1.30f;
-    public float farTagScale = 0.55f;
+    public float nearTagScale = 1.90f;
+    public float farTagScale = 0.95f;
 
     // Utility & Friends (Page 2)
     public boolean autoSprint = true;
@@ -83,8 +83,8 @@ public final class ClearTagsConfig {
     public ItemEspStyle itemEspStyle = ItemEspStyle.OUTLINE_ONLY;
     public boolean itemEspItemColor = true;
     public int itemEspOutlineWidth = 2; // 1..4 px
-    public float itemLabelNearScale = 0.85f;
-    public float itemLabelFarScale = 0.45f;
+    public float itemLabelNearScale = 1.30f;
+    public float itemLabelFarScale = 0.80f;
     public int stopMoveGraceTicks = 0; // 0 (off) to 4 ticks (0.20s)
     public boolean mcfEnabled = true;
     public boolean showFriendTracers = false;
@@ -107,16 +107,16 @@ public final class ClearTagsConfig {
     public ChestAutoPruneMode chestAutoPruneMode = null;
     public int chestAutoPruneRange = 16;      // 4..128 blocks (used when chestAutoPruneMode == DISTANCE)
     public int chestAutoPruneSightRange = 8;  // 2..32 blocks (used when chestAutoPruneMode == IN_SIGHT)
-    public float chestLabelNearScale = 1.00f;
-    public float chestLabelFarScale = 0.50f;
+    public float chestLabelNearScale = 1.20f;
+    public float chestLabelFarScale = 0.80f;
     public boolean shulkerViewerEnabled = true;
     public HoverHighlightMode hoverHighlightMode = HoverHighlightMode.OFF;
     public BlockSearchMode blockSearchMode = BlockSearchMode.OFF;
     public List<BlockSearchEntry> blockSearchTargets = null;
     public boolean waypointsEnabled = true;
     public boolean waypointLabelOnlyOnLook = true;
-    public float waypointLabelNearScale = 1.00f;
-    public float waypointLabelFarScale = 0.65f;
+    public float waypointLabelNearScale = 1.10f;
+    public float waypointLabelFarScale = 0.80f;
     public boolean deathMarkerEnabled = true;
     public List<Waypoint> waypoints = null;
     public List<ChatKeywordRule> chatKeywordRules = null;
@@ -584,8 +584,8 @@ public final class ClearTagsConfig {
     private boolean migrateIfNeeded() {
         boolean changed = false;
         if (configVersion < 4) {
-            nearTagScale = 1.30f;
-            farTagScale = 0.55f;
+            nearTagScale = 1.90f;
+            farTagScale = 0.95f;
             changed = true;
         }
         if (configVersion < 5) {
@@ -1017,14 +1017,14 @@ public final class ClearTagsConfig {
     }
 
     private void clamp() {
-        nearTagScale = clampScale(nearTagScale, 1.30f);
-        farTagScale = clampScale(farTagScale, 0.55f);
-        itemLabelNearScale = clampWorldLabelScale(itemLabelNearScale, 0.85f);
-        itemLabelFarScale = clampWorldLabelScale(itemLabelFarScale, 0.45f);
-        chestLabelNearScale = clampWorldLabelScale(chestLabelNearScale, 1.00f);
-        chestLabelFarScale = clampWorldLabelScale(chestLabelFarScale, 0.50f);
-        waypointLabelNearScale = clampWorldLabelScale(waypointLabelNearScale, 1.00f);
-        waypointLabelFarScale = clampWorldLabelScale(waypointLabelFarScale, 0.65f);
+        nearTagScale = clampScale(nearTagScale, 1.90f);
+        farTagScale = clampScale(farTagScale, 0.95f);
+        itemLabelNearScale = clampWorldLabelScale(itemLabelNearScale, 1.30f);
+        itemLabelFarScale = clampWorldLabelScale(itemLabelFarScale, 0.80f);
+        chestLabelNearScale = clampWorldLabelScale(chestLabelNearScale, 1.20f);
+        chestLabelFarScale = clampWorldLabelScale(chestLabelFarScale, 0.80f);
+        waypointLabelNearScale = clampWorldLabelScale(waypointLabelNearScale, 1.10f);
+        waypointLabelFarScale = clampWorldLabelScale(waypointLabelFarScale, 0.80f);
         stopMoveGraceTicks = Math.max(MIN_STOP_GRACE_TICKS, Math.min(MAX_STOP_GRACE_TICKS, stopMoveGraceTicks));
         if (playerEspMode == null) {
             playerEspMode = showSkeleton ? PlayerEspMode.SKELETON : PlayerEspMode.OFF;

@@ -334,7 +334,7 @@ public class ClearTagsConfigScreen extends Screen {
                 out.add(action("button.cleartags.open_chest_search", "search chests warehouse global", () -> tr("button.cleartags.open_with_count", ChestSearchManager.getCachedCount()), () -> openSub(new ChestSearchScreen(this))));
                 out.add(slider(
                     () -> tr("option.cleartags.chest_label_near_scale"),
-                    "chest ender ec label near size scale",
+                    "container chest ender ec label near size scale",
                     () -> (cfg.chestLabelNearScale - ClearTagsConfig.MIN_WORLD_LABEL_SCALE) / (ClearTagsConfig.MAX_WORLD_LABEL_SCALE - ClearTagsConfig.MIN_WORLD_LABEL_SCALE),
                     norm -> cfg.chestLabelNearScale = Math.round((ClearTagsConfig.MIN_WORLD_LABEL_SCALE + (float) norm * (ClearTagsConfig.MAX_WORLD_LABEL_SCALE - ClearTagsConfig.MIN_WORLD_LABEL_SCALE)) * 20.0f) / 20.0f,
                     () -> Math.round(cfg.chestLabelNearScale * 100.0f) + "%",
@@ -342,7 +342,7 @@ public class ClearTagsConfigScreen extends Screen {
                 ));
                 out.add(slider(
                     () -> tr("option.cleartags.chest_label_far_scale"),
-                    "chest ender ec label far size scale",
+                    "container chest ender ec label far size scale",
                     () -> (cfg.chestLabelFarScale - ClearTagsConfig.MIN_WORLD_LABEL_SCALE) / (ClearTagsConfig.MAX_WORLD_LABEL_SCALE - ClearTagsConfig.MIN_WORLD_LABEL_SCALE),
                     norm -> cfg.chestLabelFarScale = Math.round((ClearTagsConfig.MIN_WORLD_LABEL_SCALE + (float) norm * (ClearTagsConfig.MAX_WORLD_LABEL_SCALE - ClearTagsConfig.MIN_WORLD_LABEL_SCALE)) * 20.0f) / 20.0f,
                     () -> Math.round(cfg.chestLabelFarScale * 100.0f) + "%",
