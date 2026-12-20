@@ -23,6 +23,8 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.Container;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -80,6 +82,7 @@ public final class ChestSearchManager {
     private static final Path CHESTS_DIR = ClearTagsConfig.getDataDir().resolve("chests");
     private static final int MAX_STORED_CONTAINERS = 1500;
     private static final long INTERACT_WINDOW_MS = 3000L;
+    private static final long DISGUISED_INTERACT_WINDOW_MS = 1500L;
     private static final double MAX_RENDER_DIST_SQ = 96.0 * 96.0;
     // Require 4 consecutive 1-second checks (~4s) before pruning so delayed Anti-XRay reveal packets never wipe real chests
     private static final int PRUNE_CONFIRM_STRIKES = 4;
@@ -97,6 +100,11 @@ public final class ChestSearchManager {
     private static String lastInteractDim = "";
     private static String lastInteractBlockName = "";
     private static long lastInteractMs = 0L;
+
+    // Fallback for Anti-XRay / plugin-disguised containers (e.g. a real Barrel disguised client-side as Stone)
+    private static BlockPos lastDisguisedPos = null;
+    private static String lastDisguisedDim = "";
+    private static long lastDisguisedMs = 0L;
 
     // Active screen's bound container (captured when screen first opens)
     private static AbstractContainerScreen<?> boundScreen = null;
@@ -204,6 +212,7 @@ public final class ChestSearchManager {
             boundHasSeenContent = false;
             lastInteractFirstHalf = null;
             lastInteractSecondHalf = null;
+            lastDisguisedPos = null;
             return;
         }
         ensureLoadedForWorld(mc);
@@ -350,12 +359,24 @@ public final class ChestSearchManager {
         // Support server sign/banner click-through plugins (clicking a sign mounted on a barrel/chest)
         if (!isTrackableContainerBlock(state)) {
             BlockPos behind = resolveAttachedContainerBehind(state, pos);
-            if (behind == null) return;
-            pos = behind;
-            state = mc.level.getBlockState(pos);
-            if (!isTrackableContainerBlock(state)) return;
+            if (behind != null) {
+                pos = behind;
+                state = mc.level.getBlockState(pos);
+            }
+            if (!isTrackableContainerBlock(state)) {
+                // Record solid opaque blocks as a short-lived Anti-XRay disguised container candidate
+                if (ClearTagsConfig.get().chestAntiFakeContainers && state.isSolidRender()) {
+                    lastInteractFirstHalf = null;
+                    lastInteractSecondHalf = null;
+                    lastDisguisedPos = pos.immutable();
+                    lastDisguisedDim = mc.level.dimension().identifier().toString();
+                    lastDisguisedMs = System.currentTimeMillis();
+                }
+                return;
+            }
         }
 
+        lastDisguisedPos = null;
         BlockPos firstHalf = pos.immutable();
         BlockPos secondHalf = null;
         if (state.getBlock() instanceof ChestBlock && state.hasProperty(ChestBlock.TYPE)) {
@@ -423,6 +444,7 @@ public final class ChestSearchManager {
     }
 
     public static void onContainerScreenClosed(Minecraft mc, AbstractContainerScreen<?> screen) {
+        lastDisguisedPos = null;
         if (screen == boundScreen && boundFirstHalf != null) {
             snapshotBoundScreen(mc, screen);
             boundScreen = null;
@@ -451,22 +473,10 @@ public final class ChestSearchManager {
         boundOpenTicks = 0;
         boundHasSeenContent = false;
 
-        if (!ClearTagsConfig.get().chestSearchEnabled || mc.level == null || mc.player == null) return;
+        ClearTagsConfig cfg = ClearTagsConfig.get();
+        if (!cfg.chestSearchEnabled || mc.level == null || mc.player == null) return;
         // Ignore non-storage screens (player inventory, creative, crafting, anvil, villager, etc.) without wiping pending click
         if (!isStorageScreen(screen)) return;
-        if (lastInteractFirstHalf == null || System.currentTimeMillis() - lastInteractMs > INTERACT_WINDOW_MS) return;
-
-        BlockPos clickedPos = lastInteractFirstHalf;
-        BlockPos clickedSecond = lastInteractSecondHalf;
-        lastInteractFirstHalf = null;
-        lastInteractSecondHalf = null;
-
-        if (mc.player.position().distanceToSqr(clickedPos.getX() + 0.5, clickedPos.getY() + 0.5, clickedPos.getZ() + 0.5) > 7.5 * 7.5) {
-            return;
-        }
-        if (!mc.level.dimension().identifier().toString().equals(lastInteractDim)) {
-            return;
-        }
 
         AbstractContainerMenu menu = screen.getMenu();
         if (menu == null) return;
@@ -479,16 +489,113 @@ public final class ChestSearchManager {
         }
         if (externalSlots <= 0) return;
 
-        // Only split double-chest slots (0..26 / 27..53) when menu actually has 54 external slots
-        BlockPos effectiveSecond = (clickedSecond != null && externalSlots >= 54) ? clickedSecond : null;
+        long now = System.currentTimeMillis();
+        String currentDim = mc.level.dimension().identifier().toString();
 
+        // Path 1: Normal real container click (visible chest/barrel/shulker or sign/banner/itemframe click-through)
+        if (lastInteractFirstHalf != null && now - lastInteractMs <= INTERACT_WINDOW_MS) {
+            BlockPos clickedPos = lastInteractFirstHalf;
+            BlockPos clickedSecond = lastInteractSecondHalf;
+            lastInteractFirstHalf = null;
+            lastInteractSecondHalf = null;
+            lastDisguisedPos = null;
+
+            if (mc.player.position().distanceToSqr(clickedPos.getX() + 0.5, clickedPos.getY() + 0.5, clickedPos.getZ() + 0.5) > 7.5 * 7.5) {
+                return;
+            }
+            if (!currentDim.equals(lastInteractDim)) {
+                return;
+            }
+
+            // Only split double-chest slots (0..26 / 27..53) when menu actually has 54 external slots
+            BlockPos effectiveSecond = (clickedSecond != null && externalSlots >= 54) ? clickedSecond : null;
+            bindToPositions(mc, screen, clickedPos, effectiveSecond, lastInteractDim, lastInteractBlockName);
+            return;
+        }
+
+        // Path 2: Anti Plugins Fake Containers (protocol-level verification for Anti-XRay disguised containers)
+        if (!cfg.chestAntiFakeContainers || lastDisguisedPos == null) return;
+        if (now - lastDisguisedMs > DISGUISED_INTERACT_WINDOW_MS) {
+            lastDisguisedPos = null;
+            return;
+        }
+        if (!currentDim.equals(lastDisguisedDim)) return;
+        if (mc.player.position().distanceToSqr(lastDisguisedPos.getX() + 0.5, lastDisguisedPos.getY() + 0.5, lastDisguisedPos.getZ() + 0.5) > 7.5 * 7.5) {
+            return;
+        }
+
+        BlockPos candidate = lastDisguisedPos;
+        BlockState nowState = mc.level.getBlockState(candidate);
+
+        // Rule 1: The server revealed the disguised block into a real container right as/after we clicked it!
+        if (isTrackableContainerBlock(nowState)) {
+            BlockPos firstHalf = candidate;
+            BlockPos secondHalf = null;
+            if (nowState.getBlock() instanceof ChestBlock && nowState.hasProperty(ChestBlock.TYPE)) {
+                ChestType type = nowState.getValue(ChestBlock.TYPE);
+                if (type != ChestType.SINGLE) {
+                    Direction connected = ChestBlock.getConnectedDirection(nowState);
+                    BlockPos other = candidate.relative(connected).immutable();
+                    if (type == ChestType.RIGHT) {
+                        firstHalf = candidate;
+                        secondHalf = other;
+                    } else {
+                        firstHalf = other;
+                        secondHalf = candidate;
+                    }
+                }
+            }
+            lastDisguisedPos = null;
+            BlockPos effectiveSecond = (secondHalf != null && externalSlots >= 54) ? secondHalf : null;
+            bindToPositions(mc, screen, firstHalf, effectiveSecond, currentDim, nowState.getBlock().getName().getString());
+            return;
+        }
+
+        // Rule 2: Dedicated non-generic storage screens (Shulker / Furnace / Hopper / Brewing / Dispenser / Crafter)
+        // Plugin compass/shop GUIs practically never use these menu types.
+        if (!(screen instanceof ContainerScreen)) {
+            lastDisguisedPos = null;
+            String titleStr = screen.getTitle() != null ? screen.getTitle().getString() : "Container";
+            bindToPositions(mc, screen, candidate, null, currentDim, titleStr);
+            return;
+        }
+
+        // Rule 3: Generic 27/54-slot ContainerScreen whose title is a genuine vanilla TranslatableContents key
+        // ("container.barrel", "container.chest", "container.chestDouble") — rejects plugin literal menus & ender chests!
+        if ((externalSlots == 27 || externalSlots == 54) && isVanillaStorageTranslationTitle(screen.getTitle())) {
+            lastDisguisedPos = null;
+            String titleStr = screen.getTitle().getString();
+            bindToPositions(mc, screen, candidate, null, currentDim, titleStr);
+        }
+    }
+
+    private static void bindToPositions(
+        Minecraft mc,
+        AbstractContainerScreen<?> screen,
+        BlockPos firstHalf,
+        @Nullable BlockPos secondHalf,
+        String dim,
+        String blockName
+    ) {
         boundScreen = screen;
-        boundFirstHalf = clickedPos;
-        boundSecondHalf = effectiveSecond;
-        boundDim = lastInteractDim;
-        boundBlockName = lastInteractBlockName;
+        boundFirstHalf = firstHalf;
+        boundSecondHalf = secondHalf;
+        boundDim = dim;
+        boundBlockName = blockName;
         boundOpenTicks = 0;
+        boundHasSeenContent = false;
         snapshotBoundScreen(mc, screen);
+    }
+
+    private static boolean isVanillaStorageTranslationTitle(@Nullable Component title) {
+        if (title == null) return false;
+        if (title.getContents() instanceof TranslatableContents tc) {
+            String key = tc.getKey();
+            return "container.barrel".equals(key)
+                || "container.chest".equals(key)
+                || "container.chestDouble".equals(key);
+        }
+        return false;
     }
 
     private static void snapshotBoundScreen(Minecraft mc, AbstractContainerScreen<?> screen) {

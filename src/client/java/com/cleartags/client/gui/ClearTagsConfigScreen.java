@@ -49,7 +49,7 @@ import java.util.function.Supplier;
  * - Smooth scrollable right content pane with section headers, custom toggle pills, cycle badges, sliders, and action buttons
  */
 public class ClearTagsConfigScreen extends Screen {
-    private static final String VERSION_LABEL = "v1.1.0b";
+    private static final String VERSION_LABEL = "v1.1.0c";
     private static final int HEADER_H = 30;
     private static final int FOOTER_H = 22;
     private static final int SIDEBAR_W = 116;
@@ -276,6 +276,7 @@ public class ClearTagsConfigScreen extends Screen {
                 // Search & World
                 out.add(new SectionRow(tr("section.cleartags.world_storage")));
                 out.add(toggle("option.cleartags.chest_search", "chest container search highlight cache", () -> cfg.chestSearchEnabled, v -> cfg.chestSearchEnabled = v));
+                out.add(toggle("option.cleartags.chest_anti_fake_containers", "anti plugins fake containers anti xray disguised stone barrel chest", () -> cfg.chestAntiFakeContainers, v -> cfg.chestAntiFakeContainers = v));
                 out.add(cycle(
                     "option.cleartags.chest_auto_prune", "vanished chest removal auto prune anti xray insight range",
                     ChestAutoPruneMode.values(), () -> cfg.chestAutoPruneMode,
