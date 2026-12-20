@@ -276,6 +276,7 @@ public class ClearTagsConfigScreen extends Screen {
                 // Search & World
                 out.add(new SectionRow(tr("section.cleartags.world_storage")));
                 out.add(toggle("option.cleartags.chest_search", "chest container search highlight cache", () -> cfg.chestSearchEnabled, v -> cfg.chestSearchEnabled = v));
+                out.add(toggle("option.cleartags.chest_show_ender_chest", "show ender chest ec highlight nearby global", () -> cfg.chestShowEnderChest, v -> cfg.chestShowEnderChest = v));
                 out.add(toggle("option.cleartags.chest_anti_fake_containers", "anti plugins fake containers anti xray disguised stone barrel chest", () -> cfg.chestAntiFakeContainers, v -> cfg.chestAntiFakeContainers = v));
                 out.add(cycle(
                     "option.cleartags.chest_auto_prune", "vanished chest removal auto prune anti xray insight range",

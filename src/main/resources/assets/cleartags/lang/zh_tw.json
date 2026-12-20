@@ -210,6 +210,7 @@
   "option.cleartags.tool_saver": "工具防爆鎖定（剩餘 1 耐久）",
   "option.cleartags.armor_alert": "盔甲低耐久文字提醒（<10%）",
   "option.cleartags.chest_search": "箱子物品搜尋與倉庫記憶",
+  "option.cleartags.chest_show_ender_chest": "顯示終界箱位置",
   "option.cleartags.chest_anti_fake_containers": "防止插件偽裝容器",
   "option.cleartags.chest_auto_prune": "消失箱子自動清理",
   "option.cleartags.chest_prune.off": "關",

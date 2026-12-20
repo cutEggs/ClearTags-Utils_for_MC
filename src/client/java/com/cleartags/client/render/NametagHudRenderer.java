@@ -138,7 +138,7 @@ public final class NametagHudRenderer {
 
         // 1. Draw Player ESP HUD overlay (Skeleton / Hitbox / Hitbox Filled) first (lowest overlay layer)
         if (drawPlayerEspHud) {
-            PlayerEspRenderer.renderHudPlayers(graphics, mc, players, camTick, camPos, VIEW_PROJ_MATRIX, guiW, guiH);
+            PlayerEspRenderer.renderHudPlayers(graphics, mc, players, camTick, worldTick, camPos, VIEW_PROJ_MATRIX, guiW, guiH);
         }
 
         // 2. Draw tracers (above skeletons, behind nametags) for other players only

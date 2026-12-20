@@ -97,6 +97,7 @@ public final class ClearTagsConfig {
     public boolean toolSaverEnabled = true;
     public boolean armorAlertEnabled = true;
     public boolean chestSearchEnabled = true;
+    public boolean chestShowEnderChest = true;
     public boolean chestAntiFakeContainers = true;
     public boolean chestAutoPrune = true; // legacy boolean migrated -> chestAutoPruneMode
     public ChestAutoPruneMode chestAutoPruneMode = null;

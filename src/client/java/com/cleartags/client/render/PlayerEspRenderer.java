@@ -66,7 +66,8 @@ public final class PlayerEspRenderer {
         GuiGraphicsExtractor graphics,
         Minecraft mc,
         List<AbstractClientPlayer> players,
-        float partialTick,
+        float camTick,
+        float worldTick,
         Vec3 camPos,
         Matrix4f viewProj,
         int guiW,
@@ -78,9 +79,10 @@ public final class PlayerEspRenderer {
         if (mode == PlayerEspMode.SKELETON) {
             ClearTagsConfig cfg = ClearTagsConfig.get();
             for (AbstractClientPlayer player : players) {
+                float pTick = (player == mc.getCameraEntity()) ? camTick : worldTick;
                 boolean isFriend = cfg.isFriend(player.getName().getString());
                 PlayerSkeletonRenderer.renderSkeleton(
-                    graphics, mc, player, partialTick, camPos, viewProj, guiW, guiH, isFriend
+                    graphics, mc, player, pTick, camPos, viewProj, guiW, guiH, isFriend
                 );
             }
             return;
@@ -96,11 +98,12 @@ public final class PlayerEspRenderer {
             boolean filled = (mode == PlayerEspMode.HITBOX_FILLED);
 
             for (AbstractClientPlayer player : players) {
+                float pTick = (player == mc.getCameraEntity()) ? camTick : worldTick;
                 int rgb = resolvePlayerRgb(player);
                 int strokeColor = (BOX_OUTLINE_ALPHA << 24) | rgb;
                 int fillColor = filled ? ((BOX_FILL_ALPHA << 24) | rgb) : 0;
 
-                Vec3 interpPos = player.getPosition(partialTick);
+                Vec3 interpPos = player.getPosition(pTick);
                 Vec3 delta = interpPos.subtract(player.position());
                 AABB box = player.getBoundingBox().move(delta);
 

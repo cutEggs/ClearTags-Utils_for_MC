@@ -209,15 +209,19 @@ public class ChestSearchScreen extends Screen {
                 SearchResult res = results.get(i);
                 CachedContainer c = res.container();
                 int y = listTop + (i - start) * rowStep;
+                boolean isEc = res.enderChest();
+                int accent = isEc ? 0xFFCC77FF : 0xFF55FFFF;
 
-                graphics.fill(panelLeft, y, panelLeft + panelWidth, y + 20, 0x88131D2A);
-                graphics.fill(panelLeft, y, panelLeft + 3, y + 20, 0xFF55FFFF);
-                graphics.outline(panelLeft, y, panelWidth, 20, 0x6640556B);
+                graphics.fill(panelLeft, y, panelLeft + panelWidth, y + 20, isEc ? 0x8820142D : 0x88131D2A);
+                graphics.fill(panelLeft, y, panelLeft + 3, y + 20, accent);
+                graphics.outline(panelLeft, y, panelWidth, 20, isEc ? 0x887A4AA8 : 0x6640556B);
 
-                String left = c.blockName + " (" + c.x + ", " + c.y + ", " + c.z + ") " + Math.round(res.distance()) + "m";
+                String left = (isEc && res.distance() < 0)
+                    ? (c.blockName + " (Global)")
+                    : (c.blockName + " (" + c.x + ", " + c.y + ", " + c.z + ") " + Math.round(res.distance()) + "m");
                 String right = String.join(", ", res.matchedPreview());
                 int maxLeft = panelWidth / 2 + 12;
-                graphics.text(this.font, this.font.plainSubstrByWidth(left, maxLeft), panelLeft + 7, y + 6, 0xFF55FFFF, true);
+                graphics.text(this.font, this.font.plainSubstrByWidth(left, maxLeft), panelLeft + 7, y + 6, accent, true);
                 String rightClip = this.font.plainSubstrByWidth(right, panelWidth - maxLeft - 18);
                 int rw = this.font.width(rightClip);
                 graphics.text(this.font, rightClip, panelLeft + panelWidth - rw - 6, y + 6, 0xFFE6F0FA, true);

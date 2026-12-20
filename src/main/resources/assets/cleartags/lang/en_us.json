@@ -210,6 +210,7 @@
   "option.cleartags.tool_saver": "Tool Saver",
   "option.cleartags.armor_alert": "Armor Low Alert (<10%)",
   "option.cleartags.chest_search": "Chest Search & Memory",
+  "option.cleartags.chest_show_ender_chest": "Show Ender Chest",
   "option.cleartags.chest_anti_fake_containers": "Anti Plugins Fake Containers",
   "option.cleartags.chest_auto_prune": "Vanished Chest Removal",
   "option.cleartags.chest_prune.off": "OFF",

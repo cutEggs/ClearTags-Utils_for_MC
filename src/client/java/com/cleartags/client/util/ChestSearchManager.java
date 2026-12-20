@@ -37,16 +37,21 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BrewingStandBlock;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.CrafterBlock;
 import net.minecraft.world.level.block.DispenserBlock;
+import net.minecraft.world.level.block.EnderChestBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.WallBannerBlock;
 import net.minecraft.world.level.block.WallSignBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -94,9 +99,16 @@ public final class ChestSearchManager {
     private static final Map<String, Integer> vanishedStrikes = new java.util.HashMap<>();
     private static boolean dirty = false;
 
+    // Global per-world Ender Chest contents snapshot (shared across ALL Ender Chest blocks & /ec)
+    private static List<CachedItem> enderChestItems = new ArrayList<>();
+    private static boolean enderDirty = false;
+    private static final List<BlockPos> nearbyEnderChests = new ArrayList<>();
+    private static long lastEnderScanMs = 0L;
+
     // Last right-clicked container: for double chests, firstHalf = ChestType.RIGHT (slots 0..26), secondHalf = ChestType.LEFT (slots 27..53)
     private static BlockPos lastInteractFirstHalf = null;
     private static BlockPos lastInteractSecondHalf = null;
+    private static boolean lastInteractWasEnderChest = false;
     private static String lastInteractDim = "";
     private static String lastInteractBlockName = "";
     private static long lastInteractMs = 0L;
@@ -108,6 +120,7 @@ public final class ChestSearchManager {
 
     // Active screen's bound container (captured when screen first opens)
     private static AbstractContainerScreen<?> boundScreen = null;
+    private static boolean boundIsEnderChest = false;
     private static BlockPos boundFirstHalf = null;
     private static BlockPos boundSecondHalf = null;
     private static String boundDim = "";
@@ -163,7 +176,7 @@ public final class ChestSearchManager {
         }
     }
 
-    public record SearchResult(CachedContainer container, int totalMatchingItems, List<String> matchedPreview, double distance) {}
+    public record SearchResult(CachedContainer container, int totalMatchingItems, List<String> matchedPreview, double distance, boolean enderChest) {}
 
     public static String getQuery() {
         return activeQuery;
@@ -198,7 +211,10 @@ public final class ChestSearchManager {
         ensureLoadedForWorld(mc);
         containers.clear();
         vanishedStrikes.clear();
+        enderChestItems.clear();
+        nearbyEnderChests.clear();
         dirty = true;
+        enderDirty = true;
         saveIfDirty();
     }
 
@@ -206,23 +222,26 @@ public final class ChestSearchManager {
         if (mc == null || mc.level == null || mc.player == null) {
             saveIfDirty();
             boundScreen = null;
+            boundIsEnderChest = false;
             boundFirstHalf = null;
             boundSecondHalf = null;
             boundOpenTicks = 0;
             boundHasSeenContent = false;
             lastInteractFirstHalf = null;
             lastInteractSecondHalf = null;
+            lastInteractWasEnderChest = false;
             lastDisguisedPos = null;
+            nearbyEnderChests.clear();
             return;
         }
         ensureLoadedForWorld(mc);
 
-        // If a container screen is currently open and bound to a world container, keep its snapshot synced
+        // If a container screen is currently open and bound to a world container or Ender Chest, keep its snapshot synced
         if (mc.gui.screen() instanceof AbstractContainerScreen<?> screen) {
             if (screen != boundScreen) {
                 tryBindScreen(mc, screen);
             }
-            if (screen == boundScreen && boundFirstHalf != null) {
+            if (screen == boundScreen && (boundIsEnderChest || boundFirstHalf != null)) {
                 boundOpenTicks++;
                 // Snapshot every tick for the first 15 ticks (covers multiplayer packet latency) and every 5 ticks after
                 if (boundOpenTicks <= 15 || mc.player.tickCount % 5 == 0) {
@@ -231,6 +250,7 @@ public final class ChestSearchManager {
             }
         } else if (boundScreen != null) {
             boundScreen = null;
+            boundIsEnderChest = false;
             boundFirstHalf = null;
             boundSecondHalf = null;
             boundOpenTicks = 0;
@@ -242,6 +262,18 @@ public final class ChestSearchManager {
         ClearTagsConfig cfg = ClearTagsConfig.get();
         if (cfg.chestSearchEnabled && cfg.chestAutoPruneMode != ChestAutoPruneMode.OFF && mc.player.tickCount % 20 == 0) {
             pruneVanishedContainers(mc, cfg.chestAutoPruneMode);
+        }
+
+        // Refresh nearby Ender Chest block entities (~2x/sec) only when Show Ender Chest is active & query matches EC
+        if (cfg.chestSearchEnabled && cfg.chestShowEnderChest && hasActiveQuery()
+            && !enderChestItems.isEmpty() && mc.player.tickCount % 10 == 0) {
+            if (collectMatchesFromList(enderChestItems, activeQuery, null) > 0) {
+                refreshNearbyEnderChests(mc);
+            } else if (!nearbyEnderChests.isEmpty()) {
+                nearbyEnderChests.clear();
+            }
+        } else if ((!cfg.chestSearchEnabled || !cfg.chestShowEnderChest || !hasActiveQuery()) && !nearbyEnderChests.isEmpty()) {
+            nearbyEnderChests.clear();
         }
     }
 
@@ -356,12 +388,31 @@ public final class ChestSearchManager {
         if (mc == null || mc.level == null || pos == null || !ClearTagsConfig.get().chestSearchEnabled) return;
         BlockState state = mc.level.getBlockState(pos);
 
+        // Track physical Ender Chest clicks so even plugin-renamed Ender Chests update global EC memory
+        if (state.getBlock() instanceof EnderChestBlock) {
+            lastInteractWasEnderChest = true;
+            lastInteractFirstHalf = null;
+            lastInteractSecondHalf = null;
+            lastDisguisedPos = null;
+            lastInteractMs = System.currentTimeMillis();
+            return;
+        }
+        lastInteractWasEnderChest = false;
+
         // Support server sign/banner click-through plugins (clicking a sign mounted on a barrel/chest)
         if (!isTrackableContainerBlock(state)) {
             BlockPos behind = resolveAttachedContainerBehind(state, pos);
             if (behind != null) {
                 pos = behind;
                 state = mc.level.getBlockState(pos);
+                if (state.getBlock() instanceof EnderChestBlock) {
+                    lastInteractWasEnderChest = true;
+                    lastInteractFirstHalf = null;
+                    lastInteractSecondHalf = null;
+                    lastDisguisedPos = null;
+                    lastInteractMs = System.currentTimeMillis();
+                    return;
+                }
             }
             if (!isTrackableContainerBlock(state)) {
                 // Record solid opaque blocks as a short-lived Anti-XRay disguised container candidate
@@ -445,9 +496,10 @@ public final class ChestSearchManager {
 
     public static void onContainerScreenClosed(Minecraft mc, AbstractContainerScreen<?> screen) {
         lastDisguisedPos = null;
-        if (screen == boundScreen && boundFirstHalf != null) {
+        if (screen == boundScreen && (boundIsEnderChest || boundFirstHalf != null)) {
             snapshotBoundScreen(mc, screen);
             boundScreen = null;
+            boundIsEnderChest = false;
             boundFirstHalf = null;
             boundSecondHalf = null;
             boundOpenTicks = 0;
@@ -468,6 +520,7 @@ public final class ChestSearchManager {
 
     private static void tryBindScreen(Minecraft mc, AbstractContainerScreen<?> screen) {
         boundScreen = null;
+        boundIsEnderChest = false;
         boundFirstHalf = null;
         boundSecondHalf = null;
         boundOpenTicks = 0;
@@ -477,6 +530,23 @@ public final class ChestSearchManager {
         if (!cfg.chestSearchEnabled || mc.level == null || mc.player == null) return;
         // Ignore non-storage screens (player inventory, creative, crafting, anvil, villager, etc.) without wiping pending click
         if (!isStorageScreen(screen)) return;
+
+        long now = System.currentTimeMillis();
+        // Global Ender Chest snapshot (opened via /ec command OR physical Ender Chest block — never bound to a single world coord!)
+        boolean isEnderScreen = isEnderChestTitle(screen.getTitle())
+            || (lastInteractWasEnderChest && screen instanceof ContainerScreen && now - lastInteractMs <= INTERACT_WINDOW_MS);
+        if (isEnderScreen) {
+            lastInteractWasEnderChest = false;
+            lastInteractFirstHalf = null;
+            lastInteractSecondHalf = null;
+            lastDisguisedPos = null;
+            boundScreen = screen;
+            boundIsEnderChest = true;
+            boundOpenTicks = 0;
+            boundHasSeenContent = false;
+            snapshotBoundScreen(mc, screen);
+            return;
+        }
 
         AbstractContainerMenu menu = screen.getMenu();
         if (menu == null) return;
@@ -489,7 +559,6 @@ public final class ChestSearchManager {
         }
         if (externalSlots <= 0) return;
 
-        long now = System.currentTimeMillis();
         String currentDim = mc.level.dimension().identifier().toString();
 
         // Path 1: Normal real container click (visible chest/barrel/shulker or sign/banner/itemframe click-through)
@@ -587,6 +656,12 @@ public final class ChestSearchManager {
         snapshotBoundScreen(mc, screen);
     }
 
+    private static boolean isEnderChestTitle(@Nullable Component title) {
+        if (title == null) return false;
+        return title.getContents() instanceof TranslatableContents tc
+            && "container.enderchest".equals(tc.getKey());
+    }
+
     private static boolean isVanillaStorageTranslationTitle(@Nullable Component title) {
         if (title == null) return false;
         if (title.getContents() instanceof TranslatableContents tc) {
@@ -599,12 +674,12 @@ public final class ChestSearchManager {
     }
 
     private static void snapshotBoundScreen(Minecraft mc, AbstractContainerScreen<?> screen) {
-        if (mc == null || mc.player == null || boundFirstHalf == null) return;
+        if (mc == null || mc.player == null || (!boundIsEnderChest && boundFirstHalf == null)) return;
         AbstractContainerMenu menu = screen.getMenu();
         if (menu == null) return;
 
         Container playerInv = mc.player.getInventory();
-        boolean splitDoubleChest = (boundSecondHalf != null);
+        boolean splitDoubleChest = (!boundIsEnderChest && boundSecondHalf != null);
         List<CachedItem> firstItems = new ArrayList<>();
         List<CachedItem> secondItems = splitDoubleChest ? new ArrayList<>() : null;
 
@@ -624,6 +699,17 @@ public final class ChestSearchManager {
             } else {
                 firstItems.add(ci);
             }
+        }
+
+        if (boundIsEnderChest) {
+            if (!firstItems.isEmpty()) {
+                boundHasSeenContent = true;
+            } else if (!boundHasSeenContent && boundOpenTicks < 10 && !enderChestItems.isEmpty()) {
+                return;
+            }
+            enderChestItems = firstItems;
+            enderDirty = true;
+            return;
         }
 
         boolean anyItemsNow = !firstItems.isEmpty() || (secondItems != null && !secondItems.isEmpty());
@@ -857,15 +943,74 @@ public final class ChestSearchManager {
             if (total > 0) {
                 CachedContainer display = makeDisplayContainer(mc, c, partner);
                 double dist = display.center().distanceTo(playerPos);
-                out.add(new SearchResult(display, total, preview, dist));
+                out.add(new SearchResult(display, total, preview, dist, false));
             }
         }
+
+        // Also include global Ender Chest hit when Show Ender Chest is ON and Ender Chest contains matching items
+        if (ClearTagsConfig.get().chestShowEnderChest && !enderChestItems.isEmpty()) {
+            List<String> ecPreview = new ArrayList<>();
+            int ecTotal = collectMatchesFromList(enderChestItems, query, ecPreview);
+            if (ecTotal > 0) {
+                refreshNearbyEnderChests(mc);
+                BlockPos nearestEc = null;
+                double nearestDistSq = Double.MAX_VALUE;
+                for (BlockPos ecPos : nearbyEnderChests) {
+                    if (!mc.level.getBlockState(ecPos).is(Blocks.ENDER_CHEST)) continue;
+                    double dSq = Vec3.atCenterOf(ecPos).distanceToSqr(playerPos);
+                    if (dSq < nearestDistSq) {
+                        nearestDistSq = dSq;
+                        nearestEc = ecPos;
+                    }
+                }
+                CachedContainer ecEntry = new CachedContainer();
+                ecEntry.dimension = dim;
+                ecEntry.blockName = Blocks.ENDER_CHEST.getName().getString();
+                if (nearestEc != null) {
+                    ecEntry.x = nearestEc.getX();
+                    ecEntry.y = nearestEc.getY();
+                    ecEntry.z = nearestEc.getZ();
+                    out.add(new SearchResult(ecEntry, ecTotal, ecPreview, Math.sqrt(nearestDistSq), true));
+                } else {
+                    // Distance < 0 signals "Global / no physical Ender Chest currently loaded nearby"
+                    out.add(new SearchResult(ecEntry, ecTotal, ecPreview, -1.0, true));
+                }
+            }
+        }
+
         out.sort(Comparator.comparingDouble(SearchResult::distance));
         return out;
     }
 
+    private static void refreshNearbyEnderChests(Minecraft mc) {
+        nearbyEnderChests.clear();
+        if (mc == null || mc.level == null || mc.player == null) return;
+        lastEnderScanMs = System.currentTimeMillis();
+
+        int pCx = mc.player.chunkPosition().x();
+        int pCz = mc.player.chunkPosition().z();
+        int radius = Math.min(6, Math.max(2, mc.options.renderDistance().get()));
+        Vec3 playerPos = mc.player.position();
+
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                LevelChunk chunk = mc.level.getChunkSource().getChunk(pCx + dx, pCz + dz, ChunkStatus.FULL, false);
+                if (chunk == null) continue;
+                for (BlockEntity be : chunk.getBlockEntities().values()) {
+                    if (be instanceof EnderChestBlockEntity) {
+                        BlockPos pos = be.getBlockPos();
+                        if (Vec3.atCenterOf(pos).distanceToSqr(playerPos) <= MAX_RENDER_DIST_SQ) {
+                            nearbyEnderChests.add(pos.immutable());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     public static void renderHudOverlay(GuiGraphicsExtractor graphics, Minecraft mc, Vec3 camPos, Matrix4f viewProj) {
-        if (!ClearTagsConfig.get().chestSearchEnabled || !hasActiveQuery()) return;
+        ClearTagsConfig cfg = ClearTagsConfig.get();
+        if (!cfg.chestSearchEnabled || !hasActiveQuery()) return;
         if (mc == null || mc.level == null || mc.player == null) return;
         ensureLoadedForWorld(mc);
 
@@ -889,9 +1034,31 @@ public final class ChestSearchManager {
             int total = collectMatches(c, activeQuery, null)
                 + (partner != null ? collectMatches(partner, activeQuery, null) : 0);
             if (total > 0) {
-                matches.add(new SearchResult(display, total, List.of(), Math.sqrt(distSq)));
+                matches.add(new SearchResult(display, total, List.of(), Math.sqrt(distSq), false));
             }
         }
+
+        // Highlight ALL nearby loaded Ender Chests (even unvisited / placed by others!) when your EC has the searched item
+        if (cfg.chestShowEnderChest && !enderChestItems.isEmpty()) {
+            int ecTotal = collectMatchesFromList(enderChestItems, activeQuery, null);
+            if (ecTotal > 0) {
+                if (nearbyEnderChests.isEmpty() && System.currentTimeMillis() - lastEnderScanMs > 400L) {
+                    refreshNearbyEnderChests(mc);
+                }
+                for (BlockPos ecPos : nearbyEnderChests) {
+                    if (!mc.level.getBlockState(ecPos).is(Blocks.ENDER_CHEST)) continue;
+                    double distSq = Vec3.atCenterOf(ecPos).distanceToSqr(camPos);
+                    if (distSq > MAX_RENDER_DIST_SQ) continue;
+                    CachedContainer ecBox = new CachedContainer();
+                    ecBox.dimension = dim;
+                    ecBox.x = ecPos.getX();
+                    ecBox.y = ecPos.getY();
+                    ecBox.z = ecPos.getZ();
+                    matches.add(new SearchResult(ecBox, ecTotal, List.of(), Math.sqrt(distSq), true));
+                }
+            }
+        }
+
         if (matches.isEmpty()) return;
 
         // Farthest first
@@ -907,10 +1074,27 @@ public final class ChestSearchManager {
         Font font = mc.font;
 
         for (SearchResult res : matches) {
-            AABB box = res.container().bounds().inflate(0.01);
-            int strokeCol = exactMatchMode ? 0xEEFFCC33 : 0xEE55FFFF;
-            int fillCol = exactMatchMode ? 0x38FFAA00 : 0x3800D4FF;
-            int textCol = exactMatchMode ? 0xFFFFDD55 : 0xFF55FFFF;
+            boolean isEc = res.enderChest();
+            AABB box = isEc
+                ? new AABB(
+                    res.container().x + 0.06, res.container().y, res.container().z + 0.06,
+                    res.container().x + 0.94, res.container().y + 0.88, res.container().z + 0.94
+                ).inflate(0.01)
+                : res.container().bounds().inflate(0.01);
+
+            int strokeCol;
+            int fillCol;
+            int textCol;
+            if (isEc) {
+                strokeCol = exactMatchMode ? 0xEEFFCC33 : 0xEECC66FF;
+                fillCol = 0x3A9933FF;
+                textCol = exactMatchMode ? 0xFFFFDD55 : 0xFFEE99FF;
+            } else {
+                strokeCol = exactMatchMode ? 0xEEFFCC33 : 0xEE55FFFF;
+                fillCol = exactMatchMode ? 0x38FFAA00 : 0x3800D4FF;
+                textCol = exactMatchMode ? 0xFFFFDD55 : 0xFF55FFFF;
+            }
+
             ItemEspRenderer.drawProjectedBox(
                 guiState, box, camPos, viewProj, guiW, guiH,
                 pxPerGuiX, pxPerGuiY, 1.15f, strokeCol, fillCol
@@ -928,7 +1112,7 @@ public final class ChestSearchManager {
                 float sx = (clip.x / clip.w * 0.5f + 0.5f) * guiW;
                 float sy = (0.5f - clip.y / clip.w * 0.5f) * guiH;
                 if (sx >= -40 && sx <= guiW + 40 && sy >= -20 && sy <= guiH + 20) {
-                    String tag = res.totalMatchingItems() + "x (" + Math.round(res.distance()) + "m)";
+                    String tag = (isEc ? "EC " : "") + res.totalMatchingItems() + "x (" + Math.round(res.distance()) + "m)";
                     int tw = font.width(tag);
                     float snappedX = Math.round(sx * guiScale) / (float) guiScale;
                     float snappedY = Math.round(sy * guiScale) / (float) guiScale;
@@ -946,8 +1130,13 @@ public final class ChestSearchManager {
     }
 
     private static int collectMatches(CachedContainer c, String query, @Nullable List<String> previewOut) {
+        return collectMatchesFromList(c != null ? c.items : null, query, previewOut);
+    }
+
+    private static int collectMatchesFromList(@Nullable List<CachedItem> items, String query, @Nullable List<String> previewOut) {
+        if (items == null || items.isEmpty()) return 0;
         int total = 0;
-        for (CachedItem item : c.items) {
+        for (CachedItem item : items) {
             if (matchesCachedItem(item, query)) {
                 total += Math.max(1, item.count);
                 if (previewOut != null && previewOut.size() < 3) {
@@ -1021,38 +1210,81 @@ public final class ChestSearchManager {
         loadedWorldKey = key;
         containers.clear();
         vanishedStrikes.clear();
+        enderChestItems = new ArrayList<>();
+        nearbyEnderChests.clear();
+        lastEnderScanMs = 0L;
 
         Path file = resolveCachePath(key);
-        if (!Files.exists(file)) return;
-        try {
-            String json = Files.readString(file);
-            Type listType = new TypeToken<List<CachedContainer>>() {}.getType();
-            List<CachedContainer> list = ClearTagsConfig.gson().fromJson(json, listType);
-            if (list != null) {
-                for (CachedContainer c : list) {
-                    if (c != null && c.dimension != null && c.items != null) {
-                        containers.put(c.key(), c);
+        if (Files.exists(file)) {
+            try {
+                String json = Files.readString(file);
+                Type listType = new TypeToken<List<CachedContainer>>() {}.getType();
+                List<CachedContainer> list = ClearTagsConfig.gson().fromJson(json, listType);
+                if (list != null) {
+                    for (CachedContainer c : list) {
+                        if (c != null && c.dimension != null && c.items != null) {
+                            containers.put(c.key(), c);
+                        }
                     }
                 }
+            } catch (Exception e) {
+                LOGGER.warn("Failed to load chest cache for {}", key, e);
             }
-        } catch (Exception e) {
-            LOGGER.warn("Failed to load chest cache for {}", key, e);
+        }
+
+        Path enderFile = resolveEnderCachePath(key);
+        if (Files.exists(enderFile)) {
+            try {
+                String json = Files.readString(enderFile);
+                Type itemListType = new TypeToken<List<CachedItem>>() {}.getType();
+                List<CachedItem> list = ClearTagsConfig.gson().fromJson(json, itemListType);
+                if (list != null) {
+                    for (CachedItem item : list) {
+                        if (item != null) {
+                            enderChestItems.add(item);
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                LOGGER.warn("Failed to load ender chest cache for {}", key, e);
+            }
         }
     }
 
     public static void saveIfDirty() {
-        if (!dirty || loadedWorldKey.isEmpty()) return;
-        dirty = false;
-        try {
-            Files.createDirectories(CHESTS_DIR);
-            Path file = resolveCachePath(loadedWorldKey);
-            Files.writeString(file, ClearTagsConfig.gson().toJson(new ArrayList<>(containers.values())));
-        } catch (Exception e) {
-            LOGGER.warn("Failed to save chest cache for {}", loadedWorldKey, e);
+        if (loadedWorldKey.isEmpty()) return;
+        if (dirty) {
+            dirty = false;
+            try {
+                Files.createDirectories(CHESTS_DIR);
+                Path file = resolveCachePath(loadedWorldKey);
+                Files.writeString(file, ClearTagsConfig.gson().toJson(new ArrayList<>(containers.values())));
+            } catch (Exception e) {
+                LOGGER.warn("Failed to save chest cache for {}", loadedWorldKey, e);
+            }
+        }
+        if (enderDirty) {
+            enderDirty = false;
+            try {
+                Files.createDirectories(CHESTS_DIR);
+                Path enderFile = resolveEnderCachePath(loadedWorldKey);
+                Files.writeString(enderFile, ClearTagsConfig.gson().toJson(enderChestItems));
+            } catch (Exception e) {
+                LOGGER.warn("Failed to save ender chest cache for {}", loadedWorldKey, e);
+            }
         }
     }
 
+    private static Path resolveEnderCachePath(String worldKey) {
+        String safe = resolveSafeWorldFileName(worldKey);
+        return CHESTS_DIR.resolve(safe + "_ender.json");
+    }
+
     private static Path resolveCachePath(String worldKey) {
+        return CHESTS_DIR.resolve(resolveSafeWorldFileName(worldKey) + ".json");
+    }
+
+    private static String resolveSafeWorldFileName(String worldKey) {
         String safe = worldKey.replaceAll("[^A-Za-z0-9._-]+", "_");
         if (safe.length() > 64) {
             // Preserve uniqueness for long hostnames so trailing _s<seed> / _p<spawn> never collide when truncated
@@ -1063,6 +1295,6 @@ public final class ChestSearchManager {
             }
             safe = safe.substring(0, 44) + "_" + Long.toHexString(h1);
         }
-        return CHESTS_DIR.resolve(safe + ".json");
+        return safe;
     }
 }

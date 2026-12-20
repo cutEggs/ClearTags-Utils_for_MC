@@ -3,6 +3,7 @@ package com.cleartags.client.mixin;
 import com.cleartags.client.render.ItemEspRenderer;
 import com.cleartags.client.render.PlayerEspRenderer;
 import com.cleartags.client.util.CropProtectionHelper;
+import com.cleartags.client.util.DurabilityProtectionHelper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.entity.Entity;
@@ -28,16 +29,22 @@ public abstract class MinecraftMixin {
     }
 
     /**
-     * Blocks protected left-click block breaks at the very start of startAttack(), preventing even
-     * stray ServerboundSwingPacket / ServerboundPunchPacket from being sent without START_DESTROY_BLOCK.
+     * Blocks protected left-click block breaks and 1-durability tool swings at the very start of startAttack(),
+     * preventing stray ServerboundSwingPacket / phantom arm swings.
      */
     @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
     private void cleartags$blockProtectedAttack(CallbackInfoReturnable<Boolean> cir) {
         Minecraft self = (Minecraft) (Object) this;
         if (self.hitResult instanceof BlockHitResult blockHit
-            && self.hitResult.getType() == HitResult.Type.BLOCK
-            && CropProtectionHelper.shouldBlockBreak(self, blockHit.getBlockPos())) {
-            cir.setReturnValue(false);
+            && self.hitResult.getType() == HitResult.Type.BLOCK) {
+            if (CropProtectionHelper.shouldBlockBreak(self, blockHit.getBlockPos())
+                || DurabilityProtectionHelper.shouldBlockBreakWithTool(self)) {
+                cir.setReturnValue(false);
+            }
+        } else if (self.hitResult != null && self.hitResult.getType() == HitResult.Type.ENTITY) {
+            if (DurabilityProtectionHelper.shouldBlockAttackWithTool(self)) {
+                cir.setReturnValue(false);
+            }
         }
     }
 }
