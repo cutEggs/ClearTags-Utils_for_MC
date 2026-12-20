@@ -201,6 +201,35 @@ public final class NametagHudRenderer {
         MiniHudRenderer.renderLive(graphics, mc);
     }
 
+    /**
+     * Computes a GUI-scale-normalized, FOV-compensated inverse-distance scale for 3D world HUD labels
+     * (Chest Search / EC, Waypoints, Dropped Item ESP) matching Player Nametags' smooth scaling curve.
+     */
+    public static float computePerspectiveLabelScale(
+        Minecraft mc,
+        double distance,
+        float nearScale,
+        float farScale,
+        double nearDist,
+        double farDist
+    ) {
+        int guiScale = Math.max(1, mc.getWindow().getGuiScale());
+        float guiNorm = 2.0f / guiScale;
+        double fovFactor = 1.0;
+        Camera camera = mc.gameRenderer.mainCamera();
+        if (camera != null && camera.isInitialized()) {
+            double fovDeg = Math.max(10.0, Math.min(160.0, camera.getFov()));
+            fovFactor = BASE_TAN_HALF_FOV / Math.tan(Math.toRadians(fovDeg * 0.5));
+        }
+        double effectiveDist = distance / Math.max(0.2, fovFactor);
+        double clampedDist = Math.max(nearDist, Math.min(farDist, effectiveDist));
+        double invNear = 1.0 / nearDist;
+        double invFar = 1.0 / farDist;
+        double nearFactor = (1.0 / clampedDist - invFar) / (invNear - invFar);
+        nearFactor = Math.max(0.0, Math.min(1.0, nearFactor));
+        return (float) (farScale + (nearScale - farScale) * nearFactor) * guiNorm;
+    }
+
     private static float computeTagScale(ClearTagsConfig config, double distance, double fovFactor) {
         if (!config.autoScale) {
             return config.nearTagScale;

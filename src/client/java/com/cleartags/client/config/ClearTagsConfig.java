@@ -16,6 +16,8 @@ import java.util.List;
 public final class ClearTagsConfig {
     public static final float MIN_SCALE_LIMIT = 0.15f;
     public static final float MAX_SCALE_LIMIT = 3.00f;
+    public static final float MIN_WORLD_LABEL_SCALE = 0.15f;
+    public static final float MAX_WORLD_LABEL_SCALE = 2.50f;
     public static final int SHORTCUT_SLOT_COUNT = 12; // 4 x 3 grid
     public static final int MIN_STOP_GRACE_TICKS = 0;
     public static final int MAX_STOP_GRACE_TICKS = 4;
@@ -81,6 +83,8 @@ public final class ClearTagsConfig {
     public ItemEspStyle itemEspStyle = ItemEspStyle.OUTLINE_ONLY;
     public boolean itemEspItemColor = true;
     public int itemEspOutlineWidth = 2; // 1..4 px
+    public float itemLabelNearScale = 0.85f;
+    public float itemLabelFarScale = 0.45f;
     public int stopMoveGraceTicks = 0; // 0 (off) to 4 ticks (0.20s)
     public boolean mcfEnabled = true;
     public boolean showFriendTracers = false;
@@ -103,12 +107,16 @@ public final class ClearTagsConfig {
     public ChestAutoPruneMode chestAutoPruneMode = null;
     public int chestAutoPruneRange = 16;      // 4..128 blocks (used when chestAutoPruneMode == DISTANCE)
     public int chestAutoPruneSightRange = 8;  // 2..32 blocks (used when chestAutoPruneMode == IN_SIGHT)
+    public float chestLabelNearScale = 1.00f;
+    public float chestLabelFarScale = 0.50f;
     public boolean shulkerViewerEnabled = true;
     public HoverHighlightMode hoverHighlightMode = HoverHighlightMode.OFF;
     public BlockSearchMode blockSearchMode = BlockSearchMode.OFF;
     public List<BlockSearchEntry> blockSearchTargets = null;
     public boolean waypointsEnabled = true;
     public boolean waypointLabelOnlyOnLook = true;
+    public float waypointLabelNearScale = 1.00f;
+    public float waypointLabelFarScale = 0.65f;
     public boolean deathMarkerEnabled = true;
     public List<Waypoint> waypoints = null;
     public List<ChatKeywordRule> chatKeywordRules = null;
@@ -1011,6 +1019,12 @@ public final class ClearTagsConfig {
     private void clamp() {
         nearTagScale = clampScale(nearTagScale, 1.30f);
         farTagScale = clampScale(farTagScale, 0.55f);
+        itemLabelNearScale = clampWorldLabelScale(itemLabelNearScale, 0.85f);
+        itemLabelFarScale = clampWorldLabelScale(itemLabelFarScale, 0.45f);
+        chestLabelNearScale = clampWorldLabelScale(chestLabelNearScale, 1.00f);
+        chestLabelFarScale = clampWorldLabelScale(chestLabelFarScale, 0.50f);
+        waypointLabelNearScale = clampWorldLabelScale(waypointLabelNearScale, 1.00f);
+        waypointLabelFarScale = clampWorldLabelScale(waypointLabelFarScale, 0.65f);
         stopMoveGraceTicks = Math.max(MIN_STOP_GRACE_TICKS, Math.min(MAX_STOP_GRACE_TICKS, stopMoveGraceTicks));
         if (playerEspMode == null) {
             playerEspMode = showSkeleton ? PlayerEspMode.SKELETON : PlayerEspMode.OFF;
@@ -1105,5 +1119,12 @@ public final class ClearTagsConfig {
             return fallback;
         }
         return Math.max(MIN_SCALE_LIMIT, Math.min(MAX_SCALE_LIMIT, value));
+    }
+
+    private static float clampWorldLabelScale(float value, float fallback) {
+        if (Float.isNaN(value) || Float.isInfinite(value)) {
+            return fallback;
+        }
+        return Math.max(MIN_WORLD_LABEL_SCALE, Math.min(MAX_WORLD_LABEL_SCALE, value));
     }
 }

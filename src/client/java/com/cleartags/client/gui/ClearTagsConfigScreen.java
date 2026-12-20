@@ -261,6 +261,22 @@ public class ClearTagsConfigScreen extends Screen {
                     () -> cfg.itemEspOutlineWidth + "px",
                     () -> true
                 ));
+                out.add(slider(
+                    () -> tr("option.cleartags.item_label_near_scale"),
+                    "dropped item label near size scale",
+                    () -> (cfg.itemLabelNearScale - ClearTagsConfig.MIN_WORLD_LABEL_SCALE) / (ClearTagsConfig.MAX_WORLD_LABEL_SCALE - ClearTagsConfig.MIN_WORLD_LABEL_SCALE),
+                    norm -> cfg.itemLabelNearScale = Math.round((ClearTagsConfig.MIN_WORLD_LABEL_SCALE + (float) norm * (ClearTagsConfig.MAX_WORLD_LABEL_SCALE - ClearTagsConfig.MIN_WORLD_LABEL_SCALE)) * 20.0f) / 20.0f,
+                    () -> Math.round(cfg.itemLabelNearScale * 100.0f) + "%",
+                    () -> cfg.itemEspMode == ItemEspMode.BOX_AND_NAME
+                ));
+                out.add(slider(
+                    () -> tr("option.cleartags.item_label_far_scale"),
+                    "dropped item label far size scale",
+                    () -> (cfg.itemLabelFarScale - ClearTagsConfig.MIN_WORLD_LABEL_SCALE) / (ClearTagsConfig.MAX_WORLD_LABEL_SCALE - ClearTagsConfig.MIN_WORLD_LABEL_SCALE),
+                    norm -> cfg.itemLabelFarScale = Math.round((ClearTagsConfig.MIN_WORLD_LABEL_SCALE + (float) norm * (ClearTagsConfig.MAX_WORLD_LABEL_SCALE - ClearTagsConfig.MIN_WORLD_LABEL_SCALE)) * 20.0f) / 20.0f,
+                    () -> Math.round(cfg.itemLabelFarScale * 100.0f) + "%",
+                    () -> cfg.itemEspMode == ItemEspMode.BOX_AND_NAME
+                ));
 
                 out.add(new SectionRow(tr("section.cleartags.visuals_break")));
                 out.add(cycle(
@@ -316,6 +332,22 @@ public class ClearTagsConfigScreen extends Screen {
                     () -> cfg.chestAutoPruneMode != ChestAutoPruneMode.OFF
                 ));
                 out.add(action("button.cleartags.open_chest_search", "search chests warehouse global", () -> tr("button.cleartags.open_with_count", ChestSearchManager.getCachedCount()), () -> openSub(new ChestSearchScreen(this))));
+                out.add(slider(
+                    () -> tr("option.cleartags.chest_label_near_scale"),
+                    "chest ender ec label near size scale",
+                    () -> (cfg.chestLabelNearScale - ClearTagsConfig.MIN_WORLD_LABEL_SCALE) / (ClearTagsConfig.MAX_WORLD_LABEL_SCALE - ClearTagsConfig.MIN_WORLD_LABEL_SCALE),
+                    norm -> cfg.chestLabelNearScale = Math.round((ClearTagsConfig.MIN_WORLD_LABEL_SCALE + (float) norm * (ClearTagsConfig.MAX_WORLD_LABEL_SCALE - ClearTagsConfig.MIN_WORLD_LABEL_SCALE)) * 20.0f) / 20.0f,
+                    () -> Math.round(cfg.chestLabelNearScale * 100.0f) + "%",
+                    () -> cfg.chestSearchEnabled
+                ));
+                out.add(slider(
+                    () -> tr("option.cleartags.chest_label_far_scale"),
+                    "chest ender ec label far size scale",
+                    () -> (cfg.chestLabelFarScale - ClearTagsConfig.MIN_WORLD_LABEL_SCALE) / (ClearTagsConfig.MAX_WORLD_LABEL_SCALE - ClearTagsConfig.MIN_WORLD_LABEL_SCALE),
+                    norm -> cfg.chestLabelFarScale = Math.round((ClearTagsConfig.MIN_WORLD_LABEL_SCALE + (float) norm * (ClearTagsConfig.MAX_WORLD_LABEL_SCALE - ClearTagsConfig.MIN_WORLD_LABEL_SCALE)) * 20.0f) / 20.0f,
+                    () -> Math.round(cfg.chestLabelFarScale * 100.0f) + "%",
+                    () -> cfg.chestSearchEnabled
+                ));
                 out.add(cycle(
                     "option.cleartags.hover_highlight", "hover same item highlight duplicate strict nbt",
                     HoverHighlightMode.values(), () -> cfg.hoverHighlightMode,
@@ -354,6 +386,22 @@ public class ClearTagsConfigScreen extends Screen {
                 out.add(new SectionRow(tr("section.cleartags.world_waypoints")));
                 out.add(toggle("option.cleartags.waypoints", "waypoints markers beacon", () -> cfg.waypointsEnabled, v -> cfg.waypointsEnabled = v));
                 out.add(toggle("option.cleartags.waypoint_look_only", "waypoint nametag crosshair look focus", () -> cfg.waypointLabelOnlyOnLook, v -> cfg.waypointLabelOnlyOnLook = v));
+                out.add(slider(
+                    () -> tr("option.cleartags.waypoint_label_near_scale"),
+                    "waypoint label near size scale",
+                    () -> (cfg.waypointLabelNearScale - ClearTagsConfig.MIN_WORLD_LABEL_SCALE) / (ClearTagsConfig.MAX_WORLD_LABEL_SCALE - ClearTagsConfig.MIN_WORLD_LABEL_SCALE),
+                    norm -> cfg.waypointLabelNearScale = Math.round((ClearTagsConfig.MIN_WORLD_LABEL_SCALE + (float) norm * (ClearTagsConfig.MAX_WORLD_LABEL_SCALE - ClearTagsConfig.MIN_WORLD_LABEL_SCALE)) * 20.0f) / 20.0f,
+                    () -> Math.round(cfg.waypointLabelNearScale * 100.0f) + "%",
+                    () -> cfg.waypointsEnabled
+                ));
+                out.add(slider(
+                    () -> tr("option.cleartags.waypoint_label_far_scale"),
+                    "waypoint label far size scale",
+                    () -> (cfg.waypointLabelFarScale - ClearTagsConfig.MIN_WORLD_LABEL_SCALE) / (ClearTagsConfig.MAX_WORLD_LABEL_SCALE - ClearTagsConfig.MIN_WORLD_LABEL_SCALE),
+                    norm -> cfg.waypointLabelFarScale = Math.round((ClearTagsConfig.MIN_WORLD_LABEL_SCALE + (float) norm * (ClearTagsConfig.MAX_WORLD_LABEL_SCALE - ClearTagsConfig.MIN_WORLD_LABEL_SCALE)) * 20.0f) / 20.0f,
+                    () -> Math.round(cfg.waypointLabelFarScale * 100.0f) + "%",
+                    () -> cfg.waypointsEnabled
+                ));
                 out.add(toggle("option.cleartags.death_marker", "death marker auto point", () -> cfg.deathMarkerEnabled, v -> cfg.deathMarkerEnabled = v));
                 out.add(action("button.cleartags.edit_waypoints", "waypoint list manager edit", () -> tr("button.cleartags.edit_with_count", cfg.waypoints.size()), () -> openSub(new WaypointListScreen(this))));
                 out.add(action("button.cleartags.copy_my_coords", "copy coordinates xyz", () -> tr("button.cleartags.copy_short"), () -> {

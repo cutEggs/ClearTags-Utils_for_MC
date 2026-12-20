@@ -4,6 +4,7 @@ import com.cleartags.client.config.ClearTagsConfig;
 import com.cleartags.client.config.ClearTagsConfig.ChestAutoPruneMode;
 import com.cleartags.client.mixin.GuiGraphicsExtractorAccessor;
 import com.cleartags.client.render.ItemEspRenderer;
+import com.cleartags.client.render.NametagHudRenderer;
 import com.google.gson.reflect.TypeToken;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -204,7 +205,7 @@ public final class ChestSearchManager {
     }
 
     public static int getCachedCount() {
-        return containers.size();
+        return containers.size() + (enderChestItems.isEmpty() ? 0 : 1);
     }
 
     public static void clearWorldCache(Minecraft mc) {
@@ -1114,12 +1115,16 @@ public final class ChestSearchManager {
                 if (sx >= -40 && sx <= guiW + 40 && sy >= -20 && sy <= guiH + 20) {
                     String tag = (isEc ? "EC " : "") + res.totalMatchingItems() + "x (" + Math.round(res.distance()) + "m)";
                     int tw = font.width(tag);
+                    float labelScale = NametagHudRenderer.computePerspectiveLabelScale(
+                        mc, res.distance(), cfg.chestLabelNearScale, cfg.chestLabelFarScale, 4.0, 48.0
+                    );
                     float snappedX = Math.round(sx * guiScale) / (float) guiScale;
                     float snappedY = Math.round(sy * guiScale) / (float) guiScale;
                     int lx = -tw / 2;
                     int ly = -font.lineHeight / 2;
                     pose.pushMatrix();
                     pose.translate(snappedX, snappedY);
+                    pose.scale(labelScale, labelScale);
                     graphics.fill(lx - 3, ly - 2, lx + tw + 3, ly + font.lineHeight + 1, 0xBB09111B);
                     graphics.outline(lx - 3, ly - 2, tw + 6, font.lineHeight + 3, strokeCol);
                     graphics.text(font, tag, lx, ly, textCol, true);

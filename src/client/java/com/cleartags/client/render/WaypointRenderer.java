@@ -102,19 +102,26 @@ public final class WaypointRenderer {
                 continue;
             }
 
-            // Glass pill label cleanly above the pin (physical-pixel snapped for butter-smooth motion)
+            // Glass pill label cleanly above the pin (physical-pixel snapped + independent Near / Far scaling)
+            ClearTagsConfig cfg = ClearTagsConfig.get();
+            float labelScale = NametagHudRenderer.computePerspectiveLabelScale(
+                mc, dist, cfg.waypointLabelNearScale, cfg.waypointLabelFarScale, 8.0, 120.0
+            );
             String prefix = wp.deathPoint ? "\u2620 " : "";
             String label = prefix + wp.name + " (" + Math.round(dist) + "m)";
             int tw = font.width(label);
             int pillW = tw + 8;
             int pillH = font.lineHeight + 5;
-            float clampedPx = Math.max(4.0f, Math.min(guiW - pillW - 4.0f, snappedX - pillW * 0.5f));
-            float clampedPy = Math.max(4.0f, Math.min(guiH - pillH - 4.0f, snappedY - pillH - 6.0f));
+            float scaledW = pillW * labelScale;
+            float scaledH = pillH * labelScale;
+            float clampedPx = Math.max(4.0f, Math.min(guiW - scaledW - 4.0f, snappedX - scaledW * 0.5f));
+            float clampedPy = Math.max(4.0f, Math.min(guiH - scaledH - 4.0f, snappedY - scaledH - 6.0f));
             float pillX = Math.round(clampedPx * guiScale) / (float) guiScale;
             float pillY = Math.round(clampedPy * guiScale) / (float) guiScale;
 
             pose.pushMatrix();
             pose.translate(pillX, pillY);
+            pose.scale(labelScale, labelScale);
             graphics.fill(0, 0, pillW, pillH, 0xC80A0F17);
             graphics.fill(0, 0, 2, pillH, 0xFF000000 | rgb);
             graphics.outline(0, 0, pillW, pillH, 0xCC000000 | rgb);

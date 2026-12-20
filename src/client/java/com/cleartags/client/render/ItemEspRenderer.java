@@ -180,20 +180,25 @@ public final class ItemEspRenderer {
             }
         }
 
-        // 2. Compact 2D item name + count labels
+        // 2. Compact 2D item name + count labels (with independent Near / Far perspective scaling)
         if (drawLabels) {
             Font font = mc.font;
             int guiScale = Math.max(1, mc.getWindow().getGuiScale());
-            float baseScale = 0.72f * (2.0f / guiScale);
 
             for (ItemEntity item : items) {
-                if (item.distanceToSqr(camPos) > MAX_LABEL_DIST_SQ) continue;
+                double distSq = item.distanceToSqr(camPos);
+                if (distSq > MAX_LABEL_DIST_SQ) continue;
                 ItemStack stack = item.getItem();
                 if (stack.isEmpty()) continue;
 
                 Vec3 worldPos = item.getPosition(partialTick).add(0.0, item.getBbHeight() + 0.30, 0.0);
                 Vector2f screen = projectPoint(worldPos, camPos, viewProj, guiW, guiH);
                 if (screen == null) continue;
+
+                double dist = worldPos.distanceTo(camPos);
+                float labelScale = NametagHudRenderer.computePerspectiveLabelScale(
+                    mc, dist, cfg.itemLabelNearScale, cfg.itemLabelFarScale, 3.0, 24.0
+                );
 
                 int rgb = ItemColorResolver.resolveRgb(stack);
                 int borderColor = 0xCC000000 | rgb;
@@ -215,7 +220,7 @@ public final class ItemEspRenderer {
                 Matrix3x2fStack pose = graphics.pose();
                 pose.pushMatrix();
                 pose.translate(snappedX, snappedY);
-                pose.scale(baseScale, baseScale);
+                pose.scale(labelScale, labelScale);
 
                 int bx = -boxW / 2;
                 int by = -boxH;
