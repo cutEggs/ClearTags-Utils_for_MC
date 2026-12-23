@@ -2,6 +2,7 @@ package com.cleartags.client.render;
 
 import com.cleartags.client.ClearTagsClient;
 import com.cleartags.client.config.ClearTagsConfig;
+import com.cleartags.client.config.ClearTagsConfig.EnchantDisplayMode;
 import com.cleartags.client.mixin.GameRendererAccessor;
 import com.cleartags.client.util.ChestSearchManager;
 import com.cleartags.client.util.FishReminderHelper;
@@ -51,6 +52,7 @@ public final class NametagHudRenderer {
     private static final int ITEM_GAP = 2;
     private static final int FIXED_SLOTS = 6;
     private static final float ENCHANT_SCALE = 0.55f;
+    private static final float COMPACT_ENCHANT_SCALE = 0.48f;
 
     private static final Matrix4f VIEW_ROT_MATRIX = new Matrix4f();
     private static final Matrix4f VIEW_PROJ_MATRIX = new Matrix4f();
@@ -450,11 +452,11 @@ public final class NametagHudRenderer {
             graphics.text(font, hpText, boxX + padX + prefixW, textY, data.hpColorArgb(), true);
         }
 
-        // Top row: fixed 6 equipment positions (offhand, head, chest, leg, boot, main) without boxes
+        // Top row: fixed 6 equipment positions (offhand, head, chest, leg, boot, main) tightly docked right above nametag
         if (config.showItems) {
             int totalItemsW = FIXED_SLOTS * ITEM_SIZE + (FIXED_SLOTS - 1) * ITEM_GAP;
             int startX = -totalItemsW / 2;
-            int itemY = boxY - ITEM_SIZE - 4;
+            int itemY = boxY - ITEM_SIZE - 1;
 
             ItemStack[] equipment = data.equipment();
             for (int i = 0; i < FIXED_SLOTS; i++) {
@@ -464,9 +466,18 @@ public final class NametagHudRenderer {
                 int slotX = startX + i * (ITEM_SIZE + ITEM_GAP);
                 graphics.item(stack, slotX, itemY);
                 graphics.itemDecorations(font, stack, slotX, itemY);
+            }
 
-                if (config.showEnchants) {
-                    drawEnchantments(graphics, font, stack, slotX, itemY);
+            EnchantDisplayMode enchMode = config.enchantDisplayMode != null
+                ? config.enchantDisplayMode
+                : (config.showEnchants ? EnchantDisplayMode.NORMAL : EnchantDisplayMode.OFF);
+            if (enchMode != EnchantDisplayMode.OFF) {
+                boolean compact = (enchMode == EnchantDisplayMode.COMPACT);
+                for (int i = 0; i < FIXED_SLOTS; i++) {
+                    ItemStack stack = equipment[i];
+                    if (stack.isEmpty()) continue;
+                    int slotX = startX + i * (ITEM_SIZE + ITEM_GAP);
+                    drawEnchantments(graphics, font, stack, slotX, itemY, compact);
                 }
             }
         }
@@ -479,26 +490,42 @@ public final class NametagHudRenderer {
         Font font,
         ItemStack stack,
         int slotX,
-        int slotY
+        int slotY,
+        boolean compact
     ) {
         List<EnchantmentFormatter.EnchantEntry> enchants = EnchantmentFormatter.getEnchantmentTags(stack);
         if (enchants.isEmpty()) return;
 
+        float textScale = compact ? COMPACT_ENCHANT_SCALE : ENCHANT_SCALE;
         Matrix3x2fStack pose = graphics.pose();
         pose.pushMatrix();
-        pose.scale(ENCHANT_SCALE, ENCHANT_SCALE);
+        pose.scale(textScale, textScale);
 
-        float invScale = 1.0f / ENCHANT_SCALE;
+        float invScale = 1.0f / textScale;
         int lineStep = font.lineHeight + 1;
-        int baseX = Math.round((slotX + ITEM_SIZE * 0.5f) * invScale);
-        int startY = Math.round((slotY - 2) * invScale) - enchants.size() * lineStep;
+        int centerX = Math.round((slotX + ITEM_SIZE * 0.5f) * invScale);
+        int leftX = Math.round((slotX + 0.5f) * invScale);
+        // Normal: centered above the item icon.
+        // Compact: anchored at each slot's bottom-left corner (right above durability bar), growing cleanly upward!
+        float anchorBottomY = compact ? (slotY + 11.5f) : (slotY - 1.5f);
+        int startY = Math.round(anchorBottomY * invScale) - enchants.size() * lineStep;
 
         for (int i = 0; i < enchants.size(); i++) {
             EnchantmentFormatter.EnchantEntry entry = enchants.get(i);
-            int textW = font.width(entry.label());
-            int drawX = baseX - textW / 2;
+            String label = entry.label();
+            int textW = font.width(label);
+            int drawX = compact ? leftX : (centerX - textW / 2);
             int drawY = startY + i * lineStep;
-            graphics.text(font, entry.label(), drawX, drawY, entry.colorArgb(), true);
+            if (compact) {
+                int outlineCol = 0xDD06090F;
+                graphics.text(font, label, drawX - 1, drawY, outlineCol, false);
+                graphics.text(font, label, drawX + 1, drawY, outlineCol, false);
+                graphics.text(font, label, drawX, drawY - 1, outlineCol, false);
+                graphics.text(font, label, drawX, drawY + 1, outlineCol, false);
+                graphics.text(font, label, drawX, drawY, entry.colorArgb(), false);
+            } else {
+                graphics.text(font, label, drawX, drawY, entry.colorArgb(), true);
+            }
         }
 
         pose.popMatrix();

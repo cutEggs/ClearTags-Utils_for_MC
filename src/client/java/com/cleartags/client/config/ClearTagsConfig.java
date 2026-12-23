@@ -41,7 +41,8 @@ public final class ClearTagsConfig {
 
     public boolean enabled = false;
     public boolean showItems = true;
-    public boolean showEnchants = true;
+    public boolean showEnchants = true; // legacy boolean kept for seamless migration -> enchantDisplayMode
+    public EnchantDisplayMode enchantDisplayMode = null;
     public boolean showGameMode = true;
     public boolean showPing = true;
     public boolean showHealth = true;
@@ -131,6 +132,22 @@ public final class ClearTagsConfig {
     public HudWidgetConfig hudPerf = null;
     public HudWidgetConfig hudServerLag = null;
     public String activeProfileName = "";
+
+    public enum EnchantDisplayMode {
+        OFF("option.cleartags.enchants_mode.off"),
+        NORMAL("option.cleartags.enchants_mode.normal"),
+        COMPACT("option.cleartags.enchants_mode.compact");
+
+        private final String translationKey;
+
+        EnchantDisplayMode(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+    }
 
     public enum PlayerEspMode {
         OFF("option.cleartags.player_esp.off"),
@@ -1026,6 +1043,10 @@ public final class ClearTagsConfig {
         waypointLabelNearScale = clampWorldLabelScale(waypointLabelNearScale, 1.10f);
         waypointLabelFarScale = clampWorldLabelScale(waypointLabelFarScale, 0.80f);
         stopMoveGraceTicks = Math.max(MIN_STOP_GRACE_TICKS, Math.min(MAX_STOP_GRACE_TICKS, stopMoveGraceTicks));
+        if (enchantDisplayMode == null) {
+            enchantDisplayMode = showEnchants ? EnchantDisplayMode.NORMAL : EnchantDisplayMode.OFF;
+        }
+        showEnchants = (enchantDisplayMode != EnchantDisplayMode.OFF);
         if (playerEspMode == null) {
             playerEspMode = showSkeleton ? PlayerEspMode.SKELETON : PlayerEspMode.OFF;
         }

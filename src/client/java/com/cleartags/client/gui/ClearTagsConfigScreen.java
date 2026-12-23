@@ -7,6 +7,7 @@ import com.cleartags.client.config.ClearTagsConfig.BlockSearchMode;
 import com.cleartags.client.config.ClearTagsConfig.BreakIndicatorMode;
 import com.cleartags.client.config.ClearTagsConfig.ChestAutoPruneMode;
 import com.cleartags.client.config.ClearTagsConfig.CropProtectMode;
+import com.cleartags.client.config.ClearTagsConfig.EnchantDisplayMode;
 import com.cleartags.client.config.ClearTagsConfig.FishReminderMode;
 import com.cleartags.client.config.ClearTagsConfig.HoverHighlightMode;
 import com.cleartags.client.config.ClearTagsConfig.HudBorderStyle;
@@ -197,7 +198,16 @@ public class ClearTagsConfigScreen extends Screen {
 
                 out.add(new SectionRow(tr("section.cleartags.nametags_elements")));
                 out.add(toggle("option.cleartags.show_items", "items armor equipment", () -> cfg.showItems, v -> cfg.showItems = v));
-                out.add(toggle("option.cleartags.show_enchants", "enchantments", () -> cfg.showEnchants, v -> cfg.showEnchants = v));
+                out.add(cycle(
+                    "option.cleartags.show_enchants", "enchantments compact normal",
+                    EnchantDisplayMode.values(), () -> cfg.enchantDisplayMode,
+                    v -> {
+                        cfg.enchantDisplayMode = v;
+                        cfg.showEnchants = (v != EnchantDisplayMode.OFF);
+                    },
+                    m -> tr(m.translationKey()),
+                    m -> m != EnchantDisplayMode.OFF
+                ));
                 out.add(toggle("option.cleartags.show_gamemode", "gamemode gm", () -> cfg.showGameMode, v -> cfg.showGameMode = v));
                 out.add(toggle("option.cleartags.show_ping", "ping latency ms", () -> cfg.showPing, v -> cfg.showPing = v));
                 out.add(toggle("option.cleartags.show_health", "hp health hearts", () -> cfg.showHealth, v -> cfg.showHealth = v));
