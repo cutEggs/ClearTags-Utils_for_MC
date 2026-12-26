@@ -25,23 +25,39 @@ public abstract class AbstractRecipeBookScreenMixin {
 
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
     private void cleartags$blockRecipeBookKeySteal(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
-        if (this instanceof ContainerSearchBoxHost host && host.cleartags$isSearchBoxFocused()) {
-            this.recipeBookComponent.setFocused(false);
-            cir.setReturnValue(host.cleartags$handleSearchKeyPressed(event));
+        if (this instanceof ContainerSearchBoxHost host) {
+            if (host.cleartags$isRulesOverlayOpen()) {
+                cir.setReturnValue(host.cleartags$handleRulesKeyPressed(event));
+                return;
+            }
+            if (host.cleartags$isSearchBoxFocused()) {
+                this.recipeBookComponent.setFocused(false);
+                cir.setReturnValue(host.cleartags$handleSearchKeyPressed(event));
+            }
         }
     }
 
     @Inject(method = "charTyped", at = @At("HEAD"), cancellable = true)
     private void cleartags$blockRecipeBookCharSteal(CharacterEvent event, CallbackInfoReturnable<Boolean> cir) {
-        if (this instanceof ContainerSearchBoxHost host && host.cleartags$isSearchBoxFocused()) {
-            this.recipeBookComponent.setFocused(false);
-            cir.setReturnValue(host.cleartags$handleSearchCharTyped(event));
+        if (this instanceof ContainerSearchBoxHost host) {
+            if (host.cleartags$isRulesOverlayOpen()) {
+                cir.setReturnValue(true);
+                return;
+            }
+            if (host.cleartags$isSearchBoxFocused()) {
+                this.recipeBookComponent.setFocused(false);
+                cir.setReturnValue(host.cleartags$handleSearchCharTyped(event));
+            }
         }
     }
 
-    @Inject(method = "mouseClicked", at = @At("HEAD"))
+    @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
     private void cleartags$syncFocusWithRecipeBook(MouseButtonEvent event, boolean isDoubleClick, CallbackInfoReturnable<Boolean> cir) {
         if (this instanceof ContainerSearchBoxHost host) {
+            if (host.cleartags$isRulesOverlayOpen()) {
+                cir.setReturnValue(host.cleartags$handleRulesMouseClicked(event));
+                return;
+            }
             if (host.cleartags$isMouseOverSearchUi(event.x(), event.y())) {
                 this.recipeBookComponent.setFocused(false);
             } else if (this.recipeBookComponent.isVisible() && this.recipeBookComponent.isMouseOver(event.x(), event.y())) {

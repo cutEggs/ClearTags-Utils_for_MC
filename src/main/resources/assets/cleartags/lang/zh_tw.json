@@ -220,6 +220,9 @@
   "option.cleartags.tool_saver": "工具防爆鎖定（剩餘 1 耐久）",
   "option.cleartags.armor_alert": "盔甲低耐久文字提醒（<10%）",
   "option.cleartags.chest_search": "箱子物品搜尋與倉庫記憶",
+  "option.cleartags.chest_scope.all": "All",
+  "option.cleartags.chest_scope.desc": "Desc",
+  "option.cleartags.chest_scope.name": "Name",
   "option.cleartags.chest_show_ender_chest": "顯示終界箱位置",
   "option.cleartags.chest_anti_fake_containers": "防止插件偽裝容器",
   "option.cleartags.chest_auto_prune": "消失箱子自動清理",
@@ -346,5 +349,20 @@
   "message.cleartags.coords_copied": "已複製座標：%s",
   "message.cleartags.profile_saved": "已儲存設定檔：%s",
   "message.cleartags.profile_loaded": "已載入設定檔：%s",
-  "message.cleartags.defaults_restored": "已還原 ClearTags 預設設定"
+  "message.cleartags.defaults_restored": "已還原 ClearTags 預設設定",
+
+  "tooltip.cleartags.search_rules": "點擊查看容器搜尋規則與語法",
+  "tooltip.cleartags.clear_search": "清空搜尋",
+  "screen.cleartags.search_rules.title": "容器搜尋引擎規則與語法",
+  "button.cleartags.close": "關閉",
+  "rules.cleartags.search.or": "OR 分隔符：符合左或右任一物品條件（前後規則互不干擾）",
+  "rules.cleartags.search.and": "AND 條件疊加：同一物品（或界伏盒內單品）須同時符合",
+  "rules.cleartags.search.not": "NOT 排除條件：過濾掉符合該條件的物品（例：!$D curse）",
+  "rules.cleartags.search.scope": "指定 Name / Desc（敘述+附魔）/ All；未標註則依目前按鈕模式",
+  "rules.cleartags.search.exact": "單條件精準匹配（例：$N \"book\"，不開全域精準也能精準找書）",
+  "rules.cleartags.search.double_click_exact": "點兩下搜尋框切換「全域精準模式」（金色邊框，只比對完整名稱/整行說明）",
+  "rules.cleartags.search.wildcard_numeral": "萬用字元（*wood、*ore*） ｜ 附魔羅馬/阿拉伯數字互通（III ⇄ 3）",
+  "rules.cleartags.search.alt_click": "Alt + 左鍵點擊物品格，快速複製物品名稱至搜尋框",
+  "rules.cleartags.search.examples_header": "實用範例（點擊任一範例立即套用測試）：",
+  "rules.cleartags.search.footer": "按 ESC 或點擊視窗外部即可關閉（不會關閉目前開啟的箱子）"
 }

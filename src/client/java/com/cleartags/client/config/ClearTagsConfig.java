@@ -103,6 +103,7 @@ public final class ClearTagsConfig {
     public boolean toolSaverEnabled = true;
     public boolean armorAlertEnabled = true;
     public boolean chestSearchEnabled = true;
+    public ChestSearchScope chestSearchScope = ChestSearchScope.ALL;
     public boolean chestShowEnderChest = true;
     public boolean chestAntiFakeContainers = true;
     public boolean chestAutoPrune = true; // legacy boolean migrated -> chestAutoPruneMode
@@ -312,6 +313,27 @@ public final class ClearTagsConfig {
 
         public String translationKey() {
             return translationKey;
+        }
+    }
+
+    public enum ChestSearchScope {
+        ALL("option.cleartags.chest_scope.all"),
+        DESC("option.cleartags.chest_scope.desc"),
+        NAME("option.cleartags.chest_scope.name");
+
+        private final String translationKey;
+
+        ChestSearchScope(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+
+        public ChestSearchScope next() {
+            ChestSearchScope[] vals = values();
+            return vals[(ordinal() + 1) % vals.length];
         }
     }
 
@@ -1096,6 +1118,9 @@ public final class ClearTagsConfig {
         }
         if (hoverHighlightMode == null) {
             hoverHighlightMode = HoverHighlightMode.OFF;
+        }
+        if (chestSearchScope == null) {
+            chestSearchScope = ChestSearchScope.ALL;
         }
         if (chestAutoPruneMode == null) {
             chestAutoPruneMode = chestAutoPrune ? ChestAutoPruneMode.IN_SIGHT : ChestAutoPruneMode.OFF;

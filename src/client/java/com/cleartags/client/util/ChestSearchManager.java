@@ -2,6 +2,7 @@ package com.cleartags.client.util;
 
 import com.cleartags.client.config.ClearTagsConfig;
 import com.cleartags.client.config.ClearTagsConfig.ChestAutoPruneMode;
+import com.cleartags.client.config.ClearTagsConfig.ChestSearchScope;
 import com.cleartags.client.mixin.GuiGraphicsExtractorAccessor;
 import com.cleartags.client.render.ItemEspRenderer;
 import com.cleartags.client.render.NametagHudRenderer;
@@ -31,7 +32,9 @@ import net.minecraft.world.Container;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.ClipContext;
@@ -95,6 +98,10 @@ public final class ChestSearchManager {
 
     private static String activeQuery = "";
     private static boolean exactMatchMode = false;
+    private static String compiledQueryRaw = null;
+    private static ChestSearchScope compiledQueryScope = null;
+    private static boolean compiledQueryExact = false;
+    private static ContainerSearchQuery compiledQuery = null;
     private static String loadedWorldKey = "";
     private static final Map<String, CachedContainer> containers = new LinkedHashMap<>();
     private static final Map<String, Integer> vanishedStrikes = new java.util.HashMap<>();
@@ -135,16 +142,28 @@ public final class ChestSearchManager {
         public String id = "";
         public String name = "";
         public String searchText = "";
+        public String loreText = null;
         public List<String> innerExactNames = null;
+        public List<CachedItem> innerItems = null;
         public int count = 1;
 
         public CachedItem() {}
 
-        public CachedItem(String id, String name, String searchText, List<String> innerExactNames, int count) {
+        public CachedItem(
+            String id,
+            String name,
+            String searchText,
+            @Nullable String loreText,
+            @Nullable List<String> innerExactNames,
+            @Nullable List<CachedItem> innerItems,
+            int count
+        ) {
             this.id = id;
             this.name = name;
             this.searchText = searchText;
+            this.loreText = loreText;
             this.innerExactNames = innerExactNames;
+            this.innerItems = innerItems;
             this.count = count;
         }
     }
@@ -195,6 +214,14 @@ public final class ChestSearchManager {
         return activeQuery != null && !activeQuery.isBlank();
     }
 
+    /**
+     * Returns true only when the active query compiles into at least one executable search clause
+     * (so typing an incomplete prefix like `$D`, `$N`, `!`, or `"` does not black out all chest slots).
+     */
+    public static boolean hasExecutableQuery() {
+        return hasActiveQuery() && !getCompiledQuery(activeQuery).isEmpty();
+    }
+
     public static boolean isExactMatch() {
         return exactMatchMode;
     }
@@ -202,6 +229,19 @@ public final class ChestSearchManager {
     public static boolean toggleExactMatch() {
         exactMatchMode = !exactMatchMode;
         return exactMatchMode;
+    }
+
+    public static ChestSearchScope getSearchScope() {
+        ChestSearchScope scope = ClearTagsConfig.get().chestSearchScope;
+        return scope != null ? scope : ChestSearchScope.ALL;
+    }
+
+    public static ChestSearchScope cycleSearchScope() {
+        ClearTagsConfig cfg = ClearTagsConfig.get();
+        ChestSearchScope next = getSearchScope().next();
+        cfg.chestSearchScope = next;
+        ClearTagsConfig.save();
+        return next;
     }
 
     public static int getCachedCount() {
@@ -688,12 +728,7 @@ public final class ChestSearchManager {
             if (slot == null || slot.container == playerInv) continue;
             ItemStack stack = slot.getItem();
             if (stack == null || stack.isEmpty()) continue;
-            Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-            String idPath = id != null ? id.getPath() : "";
-            String displayName = stack.getHoverName().getString();
-            String searchBlob = buildItemSearchBlob(stack);
-            List<String> innerExact = collectShulkerInnerExactNames(stack);
-            CachedItem ci = new CachedItem(idPath, displayName, searchBlob, innerExact, stack.getCount());
+            CachedItem ci = buildCachedItem(stack, true);
 
             if (splitDoubleChest && slot.getContainerSlot() >= 27) {
                 secondItems.add(ci);
@@ -763,91 +798,84 @@ public final class ChestSearchManager {
         containers.put(key, entry);
     }
 
-    public static boolean matchesItemStack(ItemStack stack, String query) {
-        if (stack == null || stack.isEmpty() || query == null || query.isBlank()) return false;
-        String q = query.trim().toLowerCase(Locale.ROOT);
-        if (exactMatchMode) {
-            return matchesItemStackPattern(stack, q);
+    private static ContainerSearchQuery getCompiledQuery(String query) {
+        ChestSearchScope scope = getSearchScope();
+        if (compiledQuery != null
+            && query.equals(compiledQueryRaw)
+            && scope == compiledQueryScope
+            && exactMatchMode == compiledQueryExact) {
+            return compiledQuery;
         }
-        String blob = buildItemSearchBlob(stack);
-        String[] tokens = q.split("\\s+");
-        for (String token : tokens) {
-            if (token.isEmpty()) continue;
-            if (token.indexOf('*') >= 0) {
-                if (!matchesItemStackPattern(stack, token)) {
-                    return false;
-                }
-            } else if (!blob.contains(token)) {
-                return false;
-            }
-        }
-        return true;
+        compiledQueryRaw = query;
+        compiledQueryScope = scope;
+        compiledQueryExact = exactMatchMode;
+        compiledQuery = ContainerSearchQuery.compile(query, scope, exactMatchMode);
+        return compiledQuery;
     }
 
-    private static boolean matchesItemStackPattern(ItemStack stack, String qLower) {
-        String cleanName = net.minecraft.ChatFormatting.stripFormatting(stack.getHoverName().getString());
-        if (cleanName != null && matchesCandidatePattern(cleanName.trim().toLowerCase(Locale.ROOT), qLower)) {
-            return true;
-        }
+    private static CachedItem buildCachedItem(ItemStack stack, boolean includeInner) {
         Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        if (id != null && matchesCandidatePattern(id.getPath().toLowerCase(Locale.ROOT), qLower)) {
-            return true;
-        }
-        // Also check inside Shulker Box contents
+        String idPath = id != null ? id.getPath() : "";
+        String displayName = stack.getHoverName().getString();
+        String searchBlob = buildSingleItemNameBlob(stack);
+        String descBlob = buildSingleItemDescBlob(stack);
+        List<CachedItem> innerItems = includeInner ? collectInnerCachedItems(stack) : null;
+        return new CachedItem(idPath, displayName, searchBlob, descBlob, null, innerItems, stack.getCount());
+    }
+
+    @Nullable
+    private static List<CachedItem> collectInnerCachedItems(ItemStack stack) {
+        List<CachedItem> list = null;
         ItemContainerContents container = stack.get(DataComponents.CONTAINER);
         if (container != null) {
             NonNullList<ItemStack> inner = NonNullList.withSize(27, ItemStack.EMPTY);
             container.copyInto(inner);
             for (ItemStack sub : inner) {
                 if (sub != null && !sub.isEmpty()) {
-                    String subName = net.minecraft.ChatFormatting.stripFormatting(sub.getHoverName().getString());
-                    if (subName != null && matchesCandidatePattern(subName.trim().toLowerCase(Locale.ROOT), qLower)) {
-                        return true;
-                    }
-                    Identifier subId = BuiltInRegistries.ITEM.getKey(sub.getItem());
-                    if (subId != null && matchesCandidatePattern(subId.getPath().toLowerCase(Locale.ROOT), qLower)) {
-                        return true;
-                    }
+                    if (list == null) list = new ArrayList<>();
+                    list.add(buildCachedItem(sub, false));
                 }
             }
         }
-        return false;
-    }
-
-    private static boolean matchesCachedItem(CachedItem item, String query) {
-        if (item == null || query == null || query.isBlank()) return false;
-        String q = query.trim().toLowerCase(Locale.ROOT);
-        if (exactMatchMode) {
-            return matchesCachedItemPattern(item, q);
-        }
-        String lowerBlob = item.searchText;
-        String[] tokens = q.split("\\s+");
-        for (String token : tokens) {
-            if (token.isEmpty()) continue;
-            if (token.indexOf('*') >= 0) {
-                if (!matchesCachedItemPattern(item, token)) {
-                    return false;
+        BundleContents bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
+        if (bundle != null && !bundle.isEmpty()) {
+            List<ItemStack> bundleItems = bundle.itemCopies().toList();
+            for (ItemStack sub : bundleItems) {
+                if (sub != null && !sub.isEmpty()) {
+                    if (list == null) list = new ArrayList<>();
+                    list.add(buildCachedItem(sub, false));
                 }
-            } else if (lowerBlob == null || !lowerBlob.contains(token)) {
-                return false;
             }
         }
-        return true;
+        return list;
     }
 
-    private static boolean matchesCachedItemPattern(CachedItem item, String qLower) {
-        if (item.name != null) {
-            String clean = net.minecraft.ChatFormatting.stripFormatting(item.name);
-            if (clean != null && matchesCandidatePattern(clean.trim().toLowerCase(Locale.ROOT), qLower)) {
-                return true;
-            }
-        }
-        if (item.id != null && matchesCandidatePattern(item.id.toLowerCase(Locale.ROOT), qLower)) {
+    public static boolean matchesItemStack(ItemStack stack, String query) {
+        if (stack == null || stack.isEmpty() || query == null || query.isBlank()) return false;
+        ContainerSearchQuery compiled = getCompiledQuery(query);
+        if (compiled.isEmpty()) return false;
+
+        if (matchesSingleItemStack(stack, compiled)) {
             return true;
         }
-        if (item.innerExactNames != null) {
-            for (String inner : item.innerExactNames) {
-                if (inner != null && matchesCandidatePattern(inner.toLowerCase(Locale.ROOT), qLower)) {
+
+        // Per-item evaluation inside Shulker Boxes so `gold sword && $D fire aspect` never cross-matches two different items
+        ItemContainerContents container = stack.get(DataComponents.CONTAINER);
+        if (container != null) {
+            NonNullList<ItemStack> inner = NonNullList.withSize(27, ItemStack.EMPTY);
+            container.copyInto(inner);
+            for (ItemStack sub : inner) {
+                if (sub != null && !sub.isEmpty() && matchesSingleItemStack(sub, compiled)) {
+                    return true;
+                }
+            }
+        }
+
+        // Also check inside Bundles per-item
+        BundleContents bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
+        if (bundle != null && !bundle.isEmpty()) {
+            for (ItemStack sub : bundle.itemCopies().toList()) {
+                if (sub != null && !sub.isEmpty() && matchesSingleItemStack(sub, compiled)) {
                     return true;
                 }
             }
@@ -855,118 +883,135 @@ public final class ChestSearchManager {
         return false;
     }
 
+    private static boolean matchesSingleItemStack(ItemStack stack, ContainerSearchQuery compiled) {
+        String cleanName = net.minecraft.ChatFormatting.stripFormatting(stack.getHoverName().getString());
+        String exactNameLower = (cleanName != null && !cleanName.isBlank()) ? cleanName.trim().toLowerCase(Locale.ROOT) : null;
+        Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        String idLower = id != null ? id.getPath().toLowerCase(Locale.ROOT) : null;
+        String nameBlob = buildSingleItemNameBlob(stack);
+        String descBlob = compiled.needsDesc() ? buildSingleItemDescBlob(stack) : null;
+        return compiled.matchesItem(exactNameLower, idLower, nameBlob, descBlob, null);
+    }
+
+    private static boolean matchesCachedItem(CachedItem item, String query) {
+        if (item == null || query == null || query.isBlank()) return false;
+        ContainerSearchQuery compiled = getCompiledQuery(query);
+        if (compiled.isEmpty()) return false;
+
+        if (matchesSingleCachedItem(item, compiled, item.innerItems == null ? item.innerExactNames : null)) {
+            return true;
+        }
+        if (item.innerItems != null) {
+            for (CachedItem sub : item.innerItems) {
+                if (sub != null && matchesSingleCachedItem(sub, compiled, null)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesSingleCachedItem(
+        CachedItem item,
+        ContainerSearchQuery compiled,
+        @Nullable List<String> legacyInnerExactNames
+    ) {
+        String cleanName = item.name != null ? net.minecraft.ChatFormatting.stripFormatting(item.name) : null;
+        String exactNameLower = (cleanName != null && !cleanName.isBlank()) ? cleanName.trim().toLowerCase(Locale.ROOT) : null;
+        String idLower = (item.id != null && !item.id.isEmpty()) ? item.id.toLowerCase(Locale.ROOT) : null;
+        return compiled.matchesItem(exactNameLower, idLower, item.searchText, item.loreText, legacyInnerExactNames);
+    }
+
     /**
-     * Matches a lowercase item name or ID path against a query pattern:
-     * - If pattern contains '*': wildcard matching (*wood, *wool, *plank -> also matches plural *_planks, raw*, *ore*).
-     * - Otherwise: strict exact equality (used by Exact Match mode).
+     * Builds the newline-delimited Tooltip Description blob (Lore lines + Enchantments with Roman/Arabic dual indexing)
+     * for a single item (excluding nested container items, which are evaluated per-item).
      */
-    private static boolean matchesCandidatePattern(String candidateLower, String patternLower) {
-        if (candidateLower == null || candidateLower.isEmpty() || patternLower == null || patternLower.isEmpty()) {
-            return false;
-        }
-        String candSpace = candidateLower.replace('_', ' ');
-        String patUnderscore = patternLower.replace(' ', '_');
+    @Nullable
+    public static String buildSingleItemDescBlob(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return null;
+        StringBuilder sb = new StringBuilder();
+        appendLoreLines(stack.get(DataComponents.LORE), sb);
+        appendDescEnchantments(stack.get(DataComponents.ENCHANTMENTS), sb);
+        appendDescEnchantments(stack.get(DataComponents.STORED_ENCHANTMENTS), sb);
+        return sb.isEmpty() ? null : sb.toString();
+    }
 
-        if (patternLower.indexOf('*') >= 0) {
-            if (ClearTagsConfig.matchesWildcardPattern(candidateLower, patternLower)
-                || ClearTagsConfig.matchesWildcardPattern(candidateLower, patUnderscore)
-                || ClearTagsConfig.matchesWildcardPattern(candSpace, patternLower)) {
-                return true;
+    private static void appendLoreLines(@Nullable ItemLore lore, StringBuilder sb) {
+        if (lore == null || lore.lines().isEmpty()) return;
+        for (Component line : lore.lines()) {
+            if (line != null) {
+                appendDescLine(line.getString(), sb);
             }
-            // Ergonomic English plural tolerance for suffix wildcards (e.g. "*plank" matches "oak_planks", "*brick" -> "stone_bricks")
-            if (!patternLower.endsWith("*") && !patternLower.endsWith("s")) {
-                String patPlural = patternLower + "s";
-                String patUnderPlural = patUnderscore + "s";
-                return ClearTagsConfig.matchesWildcardPattern(candidateLower, patPlural)
-                    || ClearTagsConfig.matchesWildcardPattern(candidateLower, patUnderPlural)
-                    || ClearTagsConfig.matchesWildcardPattern(candSpace, patPlural);
-            }
-            return false;
         }
+    }
 
-        return candidateLower.equals(patternLower)
-            || candidateLower.equals(patUnderscore)
-            || candSpace.equals(patternLower);
+    private static void appendDescEnchantments(@Nullable ItemEnchantments enchants, StringBuilder sb) {
+        if (enchants == null || enchants.isEmpty()) return;
+        Set<String> seen = new HashSet<>();
+        for (Holder<Enchantment> holder : enchants.keySet()) {
+            int lvl = enchants.getLevel(holder);
+            String roman = ContainerSearchQuery.toRomanLower(lvl);
+            String fullLine = normalizeDescLine(Enchantment.getFullname(holder, lvl).getString());
+            String baseLine = normalizeDescLine(holder.value().description().getString());
+            appendUniqueDescLine(fullLine, seen, sb);
+            appendUniqueDescLine(baseLine, seen, sb);
+            if (baseLine != null) {
+                appendUniqueDescLine(baseLine + " " + lvl, seen, sb);
+                if (roman != null) {
+                    appendUniqueDescLine(baseLine + " " + roman, seen, sb);
+                }
+            }
+            holder.unwrapKey().ifPresent(key -> {
+                String path = key.identifier().getPath().toLowerCase(Locale.ROOT);
+                appendUniqueDescLine(path, seen, sb);
+                appendUniqueDescLine(path + " " + lvl, seen, sb);
+                if (roman != null) {
+                    appendUniqueDescLine(path + " " + roman, seen, sb);
+                }
+            });
+        }
+    }
+
+    private static void appendUniqueDescLine(@Nullable String normalized, Set<String> seen, StringBuilder sb) {
+        if (normalized == null || normalized.isEmpty() || !seen.add(normalized)) return;
+        appendNormalizedDescLine(normalized, sb);
     }
 
     @Nullable
-    private static List<String> collectShulkerInnerExactNames(ItemStack stack) {
-        ItemContainerContents container = stack.get(DataComponents.CONTAINER);
-        if (container == null) return null;
-        NonNullList<ItemStack> inner = NonNullList.withSize(27, ItemStack.EMPTY);
-        container.copyInto(inner);
-        List<String> list = null;
-        for (ItemStack sub : inner) {
-            if (sub == null || sub.isEmpty()) continue;
-            if (list == null) list = new ArrayList<>();
-            String subName = net.minecraft.ChatFormatting.stripFormatting(sub.getHoverName().getString());
-            if (subName != null && !subName.isBlank()) {
-                String lower = subName.trim().toLowerCase(Locale.ROOT);
-                if (!list.contains(lower)) list.add(lower);
-            }
-            Identifier subId = BuiltInRegistries.ITEM.getKey(sub.getItem());
-            if (subId != null) {
-                String path = subId.getPath().toLowerCase(Locale.ROOT);
-                if (!list.contains(path)) list.add(path);
-            }
-        }
-        return list;
+    private static String normalizeDescLine(@Nullable String raw) {
+        if (raw == null) return null;
+        String clean = net.minecraft.ChatFormatting.stripFormatting(raw);
+        if (clean == null) return null;
+        String trimmed = clean.trim().toLowerCase(Locale.ROOT);
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
-    private static boolean matchesTokens(String lowerBlob, String query) {
-        if (lowerBlob == null || lowerBlob.isEmpty() || query == null || query.isBlank()) return false;
-        String[] tokens = query.trim().toLowerCase(Locale.ROOT).split("\\s+");
-        for (String token : tokens) {
-            if (token.isEmpty()) continue;
-            if (!lowerBlob.contains(token)) {
-                return false;
-            }
-        }
-        return true;
+    private static void appendNormalizedDescLine(@Nullable String normalized, StringBuilder sb) {
+        if (normalized == null || normalized.isEmpty()) return;
+        if (!sb.isEmpty()) sb.append('\n');
+        sb.append(normalized);
     }
 
-    public static String buildItemSearchBlob(ItemStack stack) {
+    private static void appendDescLine(String raw, StringBuilder sb) {
+        appendNormalizedDescLine(normalizeDescLine(raw), sb);
+    }
+
+    /**
+     * Builds the pure Item Name + Registry ID blob for a single item (excluding enchantments, lore, and nested items).
+     */
+    public static String buildSingleItemNameBlob(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return "";
-        StringBuilder sb = new StringBuilder(96);
-        sb.append(stack.getHoverName().getString().toLowerCase(Locale.ROOT)).append(' ');
+        StringBuilder sb = new StringBuilder(48);
+        String cleanName = net.minecraft.ChatFormatting.stripFormatting(stack.getHoverName().getString());
+        if (cleanName != null && !cleanName.isBlank()) {
+            sb.append(cleanName.trim().toLowerCase(Locale.ROOT)).append(' ');
+        }
         Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         if (id != null) {
             sb.append(id.getPath().toLowerCase(Locale.ROOT)).append(' ');
             sb.append(id.getPath().replace('_', ' ').toLowerCase(Locale.ROOT)).append(' ');
         }
-        appendEnchantments(stack.get(DataComponents.ENCHANTMENTS), sb);
-        appendEnchantments(stack.get(DataComponents.STORED_ENCHANTMENTS), sb);
-
-        // Also index items stored inside Shulker Boxes!
-        ItemContainerContents container = stack.get(DataComponents.CONTAINER);
-        if (container != null) {
-            NonNullList<ItemStack> inner = NonNullList.withSize(27, ItemStack.EMPTY);
-            container.copyInto(inner);
-            for (ItemStack sub : inner) {
-                if (sub != null && !sub.isEmpty()) {
-                    sb.append(sub.getHoverName().getString().toLowerCase(Locale.ROOT)).append(' ');
-                    Identifier subId = BuiltInRegistries.ITEM.getKey(sub.getItem());
-                    if (subId != null) {
-                        sb.append(subId.getPath().toLowerCase(Locale.ROOT)).append(' ');
-                    }
-                    appendEnchantments(sub.get(DataComponents.ENCHANTMENTS), sb);
-                    appendEnchantments(sub.get(DataComponents.STORED_ENCHANTMENTS), sb);
-                }
-            }
-        }
         return sb.toString();
-    }
-
-    private static void appendEnchantments(ItemEnchantments enchants, StringBuilder sb) {
-        if (enchants == null || enchants.isEmpty()) return;
-        for (Holder<Enchantment> holder : enchants.keySet()) {
-            int lvl = enchants.getLevel(holder);
-            holder.unwrapKey().ifPresent(key -> {
-                String path = key.identifier().getPath().toLowerCase(Locale.ROOT);
-                sb.append(path).append(' ').append(path.replace('_', ' ')).append(' ').append(lvl).append(' ');
-            });
-            sb.append(holder.value().description().getString().toLowerCase(Locale.ROOT)).append(' ');
-        }
     }
 
     public static List<SearchResult> findMatchingContainers(Minecraft mc, String query) {

@@ -5,12 +5,14 @@
 	"client": [
 		"AbstractContainerScreenMixin",
 		"AbstractRecipeBookScreenMixin",
+		"AnvilScreenMixin",
 		"AvatarRendererMixin",
 		"ChatComponentMixin",
 		"ChatScreenMixin",
 		"ClientLevelAccessor",
 		"ClientPacketListenerMixin",
 		"ConnectionMixin",
+		"CreativeModeInventoryScreenMixin",
 		"EntityMixin",
 		"FirstPersonHandsAndItemsRendererMixin",
 		"FishingHookMixin",
@@ -29,6 +31,7 @@
 		"MultiPlayerGameModeMixin",
 		"ParticleEngineMixin",
 		"PlayerTabOverlayMixin",
+		"ScreenMixin",
 		"ScreenshotMixin",
 		"SubmitNodeCollectionMixin"
 	],

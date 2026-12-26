@@ -1,14 +1,19 @@
 package com.cleartags.client.gui;
 
+import com.cleartags.client.config.ClearTagsConfig.ChestSearchScope;
 import com.cleartags.client.util.ChestSearchManager;
 import com.cleartags.client.util.ChestSearchManager.CachedContainer;
 import com.cleartags.client.util.ChestSearchManager.SearchResult;
+import com.cleartags.client.util.ContainerSearchQuery;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.CommonComponents;
@@ -16,6 +21,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import org.jetbrains.annotations.Nullable;
 
+import java.time.Duration;
 import java.util.List;
 
 /**
@@ -27,7 +33,9 @@ public class ChestSearchScreen extends Screen {
 
     @Nullable
     private final Screen parent;
+    private final ContainerSearchRulesOverlay rulesOverlay = new ContainerSearchRulesOverlay();
     private EditBox searchBox;
+    private Button actionBtn;
     private Button prevBtn;
     private Button nextBtn;
     private int page = 0;
@@ -50,27 +58,47 @@ public class ChestSearchScreen extends Screen {
         this.panelLeft = (this.width - panelWidth) / 2;
         int topY = Math.max(30, (this.height - 235) / 2);
 
-        int clearBtnW = 58;
+        int modeBtnW = 44;
+        int clearBtnW = 54;
+        this.addRenderableWidget(Button.builder(formatScopeLabel(ChestSearchManager.getSearchScope()), btn -> {
+            ChestSearchScope next = ChestSearchManager.cycleSearchScope();
+            btn.setMessage(formatScopeLabel(next));
+            this.page = 0;
+            refreshResults();
+        }).bounds(panelLeft, topY, modeBtnW, 20).build());
+
         this.searchBox = this.addRenderableWidget(new EditBox(
-            this.font, panelLeft, topY, panelWidth - clearBtnW - 6, 20,
+            this.font, panelLeft + modeBtnW + 4, topY, panelWidth - modeBtnW - clearBtnW - 8, 20,
             Component.translatable("field.cleartags.chest_search_global")
         ));
-        this.searchBox.setMaxLength(64);
+        this.searchBox.setMaxLength(256);
+        this.searchBox.setTooltipDelay(Duration.ofMillis(120));
+        this.searchBox.addFormatter((visibleSlice, displayPos) ->
+            ContainerSearchQuery.formatForEditBox(this.searchBox.getValue(), visibleSlice, displayPos, ChestSearchManager.isExactMatch())
+        );
         applySearchStyle();
         this.searchBox.setValue(ChestSearchManager.getQuery());
         this.searchBox.setResponder(val -> {
             ChestSearchManager.setQuery(val);
             this.page = 0;
+            syncActionButtonState();
             refreshResults();
         });
         this.setInitialFocus(this.searchBox);
 
-        this.addRenderableWidget(Button.builder(Component.translatable("button.cleartags.clear_short"), btn -> {
-            ChestSearchManager.clearQuery();
-            this.searchBox.setValue("");
-            this.page = 0;
-            refreshResults();
+        this.actionBtn = this.addRenderableWidget(Button.builder(Component.literal("?"), btn -> {
+            if (ChestSearchManager.hasActiveQuery()) {
+                ChestSearchManager.clearQuery();
+                this.searchBox.setValue("");
+                this.page = 0;
+                syncActionButtonState();
+                refreshResults();
+            } else {
+                this.rulesOverlay.open();
+                syncActionButtonState();
+            }
         }).bounds(panelLeft + panelWidth - clearBtnW, topY, clearBtnW, 20).build());
+        syncActionButtonState();
 
         this.listTop = topY + 28;
         int navY = listTop + ROWS_PER_PAGE * rowStep + 6;
@@ -115,6 +143,15 @@ public class ChestSearchScreen extends Screen {
         refreshResults();
     }
 
+    private static Component formatScopeLabel(ChestSearchScope scope) {
+        int color = switch (scope) {
+            case ALL -> ContainerSearchQuery.COLOR_SCOPE_ALL;
+            case DESC -> ContainerSearchQuery.COLOR_SCOPE_DESC;
+            case NAME -> ContainerSearchQuery.COLOR_SCOPE_NAME;
+        };
+        return Component.translatable(scope.translationKey()).withStyle(s -> s.withColor(color));
+    }
+
     private void applySearchStyle() {
         if (this.searchBox == null) return;
         boolean exact = ChestSearchManager.isExactMatch();
@@ -122,8 +159,53 @@ public class ChestSearchScreen extends Screen {
         this.searchBox.setHint(Component.translatable(exact ? "field.cleartags.chest_search_global_exact" : "field.cleartags.chest_search_global"));
     }
 
+    private void syncActionButtonState() {
+        boolean overlayOpen = this.rulesOverlay.isOpen();
+        if (this.actionBtn != null) {
+            if (ChestSearchManager.hasActiveQuery()) {
+                this.actionBtn.setMessage(Component.translatable("button.cleartags.clear_short"));
+                this.actionBtn.setTooltip(
+                    overlayOpen ? null : Tooltip.create(Component.translatable("tooltip.cleartags.clear_search"))
+                );
+            } else {
+                this.actionBtn.setMessage(Component.literal("?").withStyle(s -> s.withColor(0x55FFFF)));
+                this.actionBtn.setTooltip(
+                    overlayOpen ? null : Tooltip.create(Component.translatable("tooltip.cleartags.search_rules"))
+                );
+            }
+        }
+        if (this.searchBox != null) {
+            String raw = this.searchBox.getValue();
+            if (overlayOpen || raw == null || raw.isBlank()) {
+                this.searchBox.setTooltip(null);
+            } else {
+                this.searchBox.setTooltip(
+                    Tooltip.create(ContainerSearchQuery.toHighlightedComponent(raw, ChestSearchManager.isExactMatch()))
+                );
+            }
+        }
+    }
+
+    private void applyExampleFromRules(String example) {
+        ChestSearchManager.setQuery(example);
+        if (this.searchBox != null) {
+            this.searchBox.setValue(example);
+            this.searchBox.moveCursorToEnd(false);
+        }
+        this.page = 0;
+        syncActionButtonState();
+        refreshResults();
+    }
+
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean isDoubleClick) {
+        if (this.rulesOverlay.isOpen()) {
+            boolean handled = this.rulesOverlay.mouseClicked(event, this.minecraft, this::applyExampleFromRules);
+            if (!this.rulesOverlay.isOpen()) {
+                syncActionButtonState();
+            }
+            return handled;
+        }
         if (this.searchBox != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             double mx = event.x();
             double my = event.y();
@@ -134,6 +216,7 @@ public class ChestSearchScreen extends Screen {
                     lastSearchClickMs = 0L;
                     ChestSearchManager.toggleExactMatch();
                     applySearchStyle();
+                    syncActionButtonState();
                     this.setFocused(this.searchBox);
                     this.searchBox.setFocused(true);
                     this.searchBox.setHighlightPos(this.searchBox.getCursorPosition());
@@ -151,7 +234,47 @@ public class ChestSearchScreen extends Screen {
                 }
             }
         }
-        return super.mouseClicked(event, isDoubleClick);
+        boolean handled = super.mouseClicked(event, isDoubleClick);
+        if (this.getFocused() instanceof Button btn) {
+            btn.setFocused(false);
+            if (this.rulesOverlay.isOpen()) {
+                this.setFocused(null);
+            } else {
+                this.setFocused(this.searchBox);
+                if (this.searchBox != null) {
+                    this.searchBox.setFocused(true);
+                }
+            }
+        }
+        return handled;
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (this.rulesOverlay.isOpen()) {
+            return this.rulesOverlay.mouseScrolled(verticalAmount);
+        }
+        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (this.rulesOverlay.isOpen()) {
+            boolean handled = this.rulesOverlay.keyPressed(event, this.minecraft);
+            if (!this.rulesOverlay.isOpen()) {
+                syncActionButtonState();
+            }
+            return handled;
+        }
+        return super.keyPressed(event);
+    }
+
+    @Override
+    public boolean charTyped(CharacterEvent event) {
+        if (this.rulesOverlay.isOpen()) {
+            return true;
+        }
+        return super.charTyped(event);
     }
 
     private int getTotalPages() {
@@ -237,6 +360,9 @@ public class ChestSearchScreen extends Screen {
             );
         }
         graphics.centeredText(this.font, this.title, this.width / 2, Math.max(8, cardTop - 14), 0xFFFFFFFF);
+        if (this.rulesOverlay.isOpen()) {
+            this.rulesOverlay.render(graphics, this.font, this.width, this.height, mouseX, mouseY);
+        }
     }
 
     @Override

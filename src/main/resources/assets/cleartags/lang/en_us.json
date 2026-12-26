@@ -220,6 +220,9 @@
   "option.cleartags.tool_saver": "Tool Saver",
   "option.cleartags.armor_alert": "Armor Low Alert (<10%)",
   "option.cleartags.chest_search": "Chest Search & Memory",
+  "option.cleartags.chest_scope.all": "All",
+  "option.cleartags.chest_scope.desc": "Desc",
+  "option.cleartags.chest_scope.name": "Name",
   "option.cleartags.chest_show_ender_chest": "Show Ender Chest",
   "option.cleartags.chest_anti_fake_containers": "Anti Plugins Fake Containers",
   "option.cleartags.chest_auto_prune": "Vanished Chest Removal",
@@ -346,5 +349,20 @@
   "message.cleartags.coords_copied": "Copied coords: %s",
   "message.cleartags.profile_saved": "Saved profile: %s",
   "message.cleartags.profile_loaded": "Loaded profile: %s",
-  "message.cleartags.defaults_restored": "Restored ClearTags default settings"
+  "message.cleartags.defaults_restored": "Restored ClearTags default settings",
+
+  "tooltip.cleartags.search_rules": "Click to view container searcher rules",
+  "tooltip.cleartags.clear_search": "Clear search",
+  "screen.cleartags.search_rules.title": "Container Searcher Rules",
+  "button.cleartags.close": "Close",
+  "rules.cleartags.search.or": "OR separator: match either item group (keeps Name/Desc isolated)",
+  "rules.cleartags.search.and": "AND combinator: same item must satisfy all conditions",
+  "rules.cleartags.search.not": "NOT exclude: hide items matching this clause (e.g. !$D curse)",
+  "rules.cleartags.search.scope": "Force Name / Desc (Lore+Enchants) / All; omitted follows button",
+  "rules.cleartags.search.exact": "Exact phrase/line for a single clause (e.g. $N \"book\")",
+  "rules.cleartags.search.double_click_exact": "Double-click search box to toggle Global Exact Match (gold border)",
+  "rules.cleartags.search.wildcard_numeral": "Wildcards (*wood, *ore*)  |  Roman/Arabic auto-match (III <-> 3)",
+  "rules.cleartags.search.alt_click": "Alt + Left-Click any item slot to copy its name into search",
+  "rules.cleartags.search.examples_header": "Examples (click any example to try immediately):",
+  "rules.cleartags.search.footer": "Press ESC or click outside to close (your chest stays open)"
 }
