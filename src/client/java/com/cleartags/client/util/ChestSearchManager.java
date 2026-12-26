@@ -765,74 +765,128 @@ public final class ChestSearchManager {
 
     public static boolean matchesItemStack(ItemStack stack, String query) {
         if (stack == null || stack.isEmpty() || query == null || query.isBlank()) return false;
+        String q = query.trim().toLowerCase(Locale.ROOT);
         if (exactMatchMode) {
-            String q = query.trim().toLowerCase(Locale.ROOT);
-            String qUnderscore = q.replace(' ', '_');
-            String cleanName = net.minecraft.ChatFormatting.stripFormatting(stack.getHoverName().getString());
-            if (cleanName != null && cleanName.trim().toLowerCase(Locale.ROOT).equals(q)) {
-                return true;
-            }
-            Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-            if (id != null) {
-                String path = id.getPath().toLowerCase(Locale.ROOT);
-                if (path.equals(q) || path.equals(qUnderscore) || path.replace('_', ' ').equals(q)) {
-                    return true;
+            return matchesItemStackPattern(stack, q);
+        }
+        String blob = buildItemSearchBlob(stack);
+        String[] tokens = q.split("\\s+");
+        for (String token : tokens) {
+            if (token.isEmpty()) continue;
+            if (token.indexOf('*') >= 0) {
+                if (!matchesItemStackPattern(stack, token)) {
+                    return false;
                 }
+            } else if (!blob.contains(token)) {
+                return false;
             }
-            // Also check exact match inside Shulker Box contents
-            ItemContainerContents container = stack.get(DataComponents.CONTAINER);
-            if (container != null) {
-                NonNullList<ItemStack> inner = NonNullList.withSize(27, ItemStack.EMPTY);
-                container.copyInto(inner);
-                for (ItemStack sub : inner) {
-                    if (sub != null && !sub.isEmpty()) {
-                        String subName = net.minecraft.ChatFormatting.stripFormatting(sub.getHoverName().getString());
-                        if (subName != null && subName.trim().toLowerCase(Locale.ROOT).equals(q)) {
-                            return true;
-                        }
-                        Identifier subId = BuiltInRegistries.ITEM.getKey(sub.getItem());
-                        if (subId != null) {
-                            String subPath = subId.getPath().toLowerCase(Locale.ROOT);
-                            if (subPath.equals(q) || subPath.equals(qUnderscore) || subPath.replace('_', ' ').equals(q)) {
-                                return true;
-                            }
-                        }
+        }
+        return true;
+    }
+
+    private static boolean matchesItemStackPattern(ItemStack stack, String qLower) {
+        String cleanName = net.minecraft.ChatFormatting.stripFormatting(stack.getHoverName().getString());
+        if (cleanName != null && matchesCandidatePattern(cleanName.trim().toLowerCase(Locale.ROOT), qLower)) {
+            return true;
+        }
+        Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (id != null && matchesCandidatePattern(id.getPath().toLowerCase(Locale.ROOT), qLower)) {
+            return true;
+        }
+        // Also check inside Shulker Box contents
+        ItemContainerContents container = stack.get(DataComponents.CONTAINER);
+        if (container != null) {
+            NonNullList<ItemStack> inner = NonNullList.withSize(27, ItemStack.EMPTY);
+            container.copyInto(inner);
+            for (ItemStack sub : inner) {
+                if (sub != null && !sub.isEmpty()) {
+                    String subName = net.minecraft.ChatFormatting.stripFormatting(sub.getHoverName().getString());
+                    if (subName != null && matchesCandidatePattern(subName.trim().toLowerCase(Locale.ROOT), qLower)) {
+                        return true;
+                    }
+                    Identifier subId = BuiltInRegistries.ITEM.getKey(sub.getItem());
+                    if (subId != null && matchesCandidatePattern(subId.getPath().toLowerCase(Locale.ROOT), qLower)) {
+                        return true;
                     }
                 }
             }
-            return false;
         }
-        String blob = buildItemSearchBlob(stack);
-        return matchesTokens(blob, query);
+        return false;
     }
 
     private static boolean matchesCachedItem(CachedItem item, String query) {
         if (item == null || query == null || query.isBlank()) return false;
-        if (!exactMatchMode) {
-            return matchesTokens(item.searchText, query);
-        }
         String q = query.trim().toLowerCase(Locale.ROOT);
-        String qUnderscore = q.replace(' ', '_');
+        if (exactMatchMode) {
+            return matchesCachedItemPattern(item, q);
+        }
+        String lowerBlob = item.searchText;
+        String[] tokens = q.split("\\s+");
+        for (String token : tokens) {
+            if (token.isEmpty()) continue;
+            if (token.indexOf('*') >= 0) {
+                if (!matchesCachedItemPattern(item, token)) {
+                    return false;
+                }
+            } else if (lowerBlob == null || !lowerBlob.contains(token)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean matchesCachedItemPattern(CachedItem item, String qLower) {
         if (item.name != null) {
             String clean = net.minecraft.ChatFormatting.stripFormatting(item.name);
-            if (clean != null && clean.trim().toLowerCase(Locale.ROOT).equals(q)) {
+            if (clean != null && matchesCandidatePattern(clean.trim().toLowerCase(Locale.ROOT), qLower)) {
                 return true;
             }
         }
-        if (item.id != null) {
-            String path = item.id.toLowerCase(Locale.ROOT);
-            if (path.equals(q) || path.equals(qUnderscore) || path.replace('_', ' ').equals(q)) {
-                return true;
-            }
+        if (item.id != null && matchesCandidatePattern(item.id.toLowerCase(Locale.ROOT), qLower)) {
+            return true;
         }
         if (item.innerExactNames != null) {
             for (String inner : item.innerExactNames) {
-                if (inner != null && (inner.equals(q) || inner.equals(qUnderscore) || inner.replace('_', ' ').equals(q))) {
+                if (inner != null && matchesCandidatePattern(inner.toLowerCase(Locale.ROOT), qLower)) {
                     return true;
                 }
             }
         }
         return false;
+    }
+
+    /**
+     * Matches a lowercase item name or ID path against a query pattern:
+     * - If pattern contains '*': wildcard matching (*wood, *wool, *plank -> also matches plural *_planks, raw*, *ore*).
+     * - Otherwise: strict exact equality (used by Exact Match mode).
+     */
+    private static boolean matchesCandidatePattern(String candidateLower, String patternLower) {
+        if (candidateLower == null || candidateLower.isEmpty() || patternLower == null || patternLower.isEmpty()) {
+            return false;
+        }
+        String candSpace = candidateLower.replace('_', ' ');
+        String patUnderscore = patternLower.replace(' ', '_');
+
+        if (patternLower.indexOf('*') >= 0) {
+            if (ClearTagsConfig.matchesWildcardPattern(candidateLower, patternLower)
+                || ClearTagsConfig.matchesWildcardPattern(candidateLower, patUnderscore)
+                || ClearTagsConfig.matchesWildcardPattern(candSpace, patternLower)) {
+                return true;
+            }
+            // Ergonomic English plural tolerance for suffix wildcards (e.g. "*plank" matches "oak_planks", "*brick" -> "stone_bricks")
+            if (!patternLower.endsWith("*") && !patternLower.endsWith("s")) {
+                String patPlural = patternLower + "s";
+                String patUnderPlural = patUnderscore + "s";
+                return ClearTagsConfig.matchesWildcardPattern(candidateLower, patPlural)
+                    || ClearTagsConfig.matchesWildcardPattern(candidateLower, patUnderPlural)
+                    || ClearTagsConfig.matchesWildcardPattern(candSpace, patPlural);
+            }
+            return false;
+        }
+
+        return candidateLower.equals(patternLower)
+            || candidateLower.equals(patUnderscore)
+            || candSpace.equals(patternLower);
     }
 
     @Nullable

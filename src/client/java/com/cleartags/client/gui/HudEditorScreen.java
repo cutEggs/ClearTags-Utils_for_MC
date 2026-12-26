@@ -277,6 +277,15 @@ public class HudEditorScreen extends Screen {
     }
 
     @Override
+    public void removed() {
+        draggingId = null;
+        snapCenterX = false;
+        snapCenterY = false;
+        ClearTagsConfig.save();
+        super.removed();
+    }
+
+    @Override
     public void onClose() {
         ClearTagsConfig.save();
         if (this.minecraft != null) {

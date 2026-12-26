@@ -41,6 +41,7 @@ public final class ClearTagsConfig {
 
     public boolean enabled = false;
     public boolean showItems = true;
+    public DurabilityDisplayMode durabilityDisplayMode = DurabilityDisplayMode.VANILLA;
     public boolean showEnchants = true; // legacy boolean kept for seamless migration -> enchantDisplayMode
     public EnchantDisplayMode enchantDisplayMode = null;
     public boolean showGameMode = true;
@@ -132,6 +133,23 @@ public final class ClearTagsConfig {
     public HudWidgetConfig hudPerf = null;
     public HudWidgetConfig hudServerLag = null;
     public String activeProfileName = "";
+
+    public enum DurabilityDisplayMode {
+        OFF("option.cleartags.durability_mode.off"),
+        VANILLA("option.cleartags.durability_mode.vanilla"),
+        PERCENTAGE("option.cleartags.durability_mode.percentage"),
+        ALL("option.cleartags.durability_mode.all");
+
+        private final String translationKey;
+
+        DurabilityDisplayMode(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+    }
 
     public enum EnchantDisplayMode {
         OFF("option.cleartags.enchants_mode.off"),
@@ -1043,6 +1061,9 @@ public final class ClearTagsConfig {
         waypointLabelNearScale = clampWorldLabelScale(waypointLabelNearScale, 1.10f);
         waypointLabelFarScale = clampWorldLabelScale(waypointLabelFarScale, 0.80f);
         stopMoveGraceTicks = Math.max(MIN_STOP_GRACE_TICKS, Math.min(MAX_STOP_GRACE_TICKS, stopMoveGraceTicks));
+        if (durabilityDisplayMode == null) {
+            durabilityDisplayMode = DurabilityDisplayMode.VANILLA;
+        }
         if (enchantDisplayMode == null) {
             enchantDisplayMode = showEnchants ? EnchantDisplayMode.NORMAL : EnchantDisplayMode.OFF;
         }

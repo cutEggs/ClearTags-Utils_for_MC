@@ -1,5 +1,6 @@
 package com.cleartags.client.mixin;
 
+import com.cleartags.client.ClearTagsClient;
 import com.cleartags.client.render.ParticleBlockEspRenderer;
 import com.cleartags.client.util.TpsTracker;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -45,6 +46,7 @@ public abstract class ClientPacketListenerMixin {
 
     @Inject(method = "handleLogin", at = @At("TAIL"))
     private void cleartags$onLogin(ClientboundLoginPacket packet, CallbackInfo ci) {
+        ClearTagsClient.onWorldTransition();
         if (packet != null && packet.commonPlayerSpawnInfo() != null) {
             TpsTracker.onWorldSeedReceived(packet.commonPlayerSpawnInfo().seed());
         }
@@ -52,6 +54,7 @@ public abstract class ClientPacketListenerMixin {
 
     @Inject(method = "handleRespawn", at = @At("TAIL"))
     private void cleartags$onRespawn(ClientboundRespawnPacket packet, CallbackInfo ci) {
+        ClearTagsClient.onWorldTransition();
         if (packet != null && packet.commonPlayerSpawnInfo() != null) {
             TpsTracker.onWorldSeedReceived(packet.commonPlayerSpawnInfo().seed());
         }

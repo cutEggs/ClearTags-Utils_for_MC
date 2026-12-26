@@ -157,7 +157,11 @@ public class ClearTagsClient implements ClientModInitializer {
         ));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            tickStopMoveLatch();
+            if (client.level == null || client.player == null) {
+                onWorldTransition();
+            } else {
+                tickStopMoveLatch();
+            }
             TpsTracker.onClientTick(client);
             DurabilityProtectionHelper.onClientTick(client);
             ChestSearchManager.onClientTick(client);
@@ -300,6 +304,12 @@ public class ClearTagsClient implements ClientModInitializer {
         if (!cfg.showInvisible && player.isInvisible()) return false;
         if (cfg.antiBot && AntiBotFilter.isBot(mc, player)) return false;
         return true;
+    }
+
+    public static void onWorldTransition() {
+        latchedReleaseKeys.clear();
+        stopMoveGraceTicks = 0;
+        RadialShortcutScreen.clearActive();
     }
 
     public static void triggerStopMoving(Minecraft mc) {

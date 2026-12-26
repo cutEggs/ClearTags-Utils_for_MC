@@ -640,7 +640,7 @@ public final class MiniHudRenderer {
         };
     }
 
-    private static int durabilityGradientRgb(float ratio) {
+    public static int durabilityGradientRgb(float ratio) {
         // Smooth vivid Green (100%) -> Yellow (50%) -> Orange -> Red (0%), matching vanilla durability hue curve
         float clamped = Math.max(0.0f, Math.min(1.0f, ratio));
         float hue = clamped / 3.0f;

@@ -42,7 +42,17 @@ public class RadialShortcutScreen extends Screen {
     private boolean executed = false;
 
     public static boolean isOpen() {
-        return activeScreen != null;
+        if (activeScreen == null) return false;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.gui == null || mc.gui.screen() != activeScreen) {
+            activeScreen = null;
+            return false;
+        }
+        return true;
+    }
+
+    public static void clearActive() {
+        activeScreen = null;
     }
 
     public RadialShortcutScreen(KeyMapping wheelKey) {

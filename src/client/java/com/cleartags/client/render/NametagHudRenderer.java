@@ -2,6 +2,7 @@ package com.cleartags.client.render;
 
 import com.cleartags.client.ClearTagsClient;
 import com.cleartags.client.config.ClearTagsConfig;
+import com.cleartags.client.config.ClearTagsConfig.DurabilityDisplayMode;
 import com.cleartags.client.config.ClearTagsConfig.EnchantDisplayMode;
 import com.cleartags.client.mixin.GameRendererAccessor;
 import com.cleartags.client.util.ChestSearchManager;
@@ -53,6 +54,7 @@ public final class NametagHudRenderer {
     private static final int FIXED_SLOTS = 6;
     private static final float ENCHANT_SCALE = 0.55f;
     private static final float COMPACT_ENCHANT_SCALE = 0.48f;
+    private static final float DURABILITY_PCT_SCALE = 0.50f;
 
     private static final Matrix4f VIEW_ROT_MATRIX = new Matrix4f();
     private static final Matrix4f VIEW_PROJ_MATRIX = new Matrix4f();
@@ -454,34 +456,106 @@ public final class NametagHudRenderer {
 
         // Top row: fixed 6 equipment positions (offhand, head, chest, leg, boot, main) tightly docked right above nametag
         if (config.showItems) {
-            int totalItemsW = FIXED_SLOTS * ITEM_SIZE + (FIXED_SLOTS - 1) * ITEM_GAP;
-            int startX = -totalItemsW / 2;
-            int itemY = boxY - ITEM_SIZE - 1;
+            DurabilityDisplayMode durMode = config.durabilityDisplayMode != null
+                ? config.durabilityDisplayMode
+                : DurabilityDisplayMode.VANILLA;
+            boolean showBar = (durMode == DurabilityDisplayMode.VANILLA || durMode == DurabilityDisplayMode.ALL);
+            boolean showPercent = (durMode == DurabilityDisplayMode.PERCENTAGE || durMode == DurabilityDisplayMode.ALL);
+
+            EnchantDisplayMode enchMode = config.enchantDisplayMode != null
+                ? config.enchantDisplayMode
+                : (config.showEnchants ? EnchantDisplayMode.NORMAL : EnchantDisplayMode.OFF);
+            boolean compactEnchants = (enchMode == EnchantDisplayMode.COMPACT);
 
             ItemStack[] equipment = data.equipment();
+            boolean anyDamageable = false;
+            if (showPercent) {
+                for (int i = 0; i < FIXED_SLOTS; i++) {
+                    ItemStack s = equipment[i];
+                    if (!s.isEmpty() && s.isDamageableItem() && s.getMaxDamage() > 0) {
+                        anyDamageable = true;
+                        break;
+                    }
+                }
+            }
+
+            // In Compact enchant mode + Percentage durability, reserve a tight strip below the items (above the nametag)
+            // so durability % never collides with bottom-left Compact enchants!
+            boolean percentBelowItem = showPercent && compactEnchants;
+            int totalItemsW = FIXED_SLOTS * ITEM_SIZE + (FIXED_SLOTS - 1) * ITEM_GAP;
+            int startX = -totalItemsW / 2;
+            int itemY;
+            if (percentBelowItem && anyDamageable) {
+                itemY = showBar ? (boxY - ITEM_SIZE - 5) : (boxY - ITEM_SIZE - 4);
+            } else {
+                itemY = boxY - ITEM_SIZE - 1;
+            }
+
             for (int i = 0; i < FIXED_SLOTS; i++) {
                 ItemStack stack = equipment[i];
                 if (stack.isEmpty()) continue;
 
                 int slotX = startX + i * (ITEM_SIZE + ITEM_GAP);
                 graphics.item(stack, slotX, itemY);
-                graphics.itemDecorations(font, stack, slotX, itemY);
+                // Hide vanilla durability bar in OFF & PERCENTAGE modes while keeping stack counts (e.g. 57 torches)
+                if (showBar || !stack.isDamageableItem() || stack.getCount() > 1) {
+                    graphics.itemDecorations(font, stack, slotX, itemY);
+                }
             }
 
-            EnchantDisplayMode enchMode = config.enchantDisplayMode != null
-                ? config.enchantDisplayMode
-                : (config.showEnchants ? EnchantDisplayMode.NORMAL : EnchantDisplayMode.OFF);
+            if (showPercent && anyDamageable) {
+                for (int i = 0; i < FIXED_SLOTS; i++) {
+                    ItemStack stack = equipment[i];
+                    if (stack.isEmpty() || !stack.isDamageableItem() || stack.getMaxDamage() <= 0) continue;
+                    int slotX = startX + i * (ITEM_SIZE + ITEM_GAP);
+                    drawDurabilityPercent(graphics, font, stack, slotX, itemY, percentBelowItem, showBar);
+                }
+            }
+
             if (enchMode != EnchantDisplayMode.OFF) {
-                boolean compact = (enchMode == EnchantDisplayMode.COMPACT);
                 for (int i = 0; i < FIXED_SLOTS; i++) {
                     ItemStack stack = equipment[i];
                     if (stack.isEmpty()) continue;
                     int slotX = startX + i * (ITEM_SIZE + ITEM_GAP);
-                    drawEnchantments(graphics, font, stack, slotX, itemY, compact);
+                    boolean hasPercentAbove = showPercent && !percentBelowItem
+                        && stack.isDamageableItem() && stack.getMaxDamage() > 0;
+                    drawEnchantments(graphics, font, stack, slotX, itemY, compactEnchants, hasPercentAbove, showBar);
                 }
             }
         }
 
+        pose.popMatrix();
+    }
+
+    private static void drawDurabilityPercent(
+        GuiGraphicsExtractor graphics,
+        Font font,
+        ItemStack stack,
+        int slotX,
+        int slotY,
+        boolean belowItem,
+        boolean showBar
+    ) {
+        int max = Math.max(1, stack.getMaxDamage());
+        int rem = Math.max(0, max - stack.getDamageValue());
+        float ratio = Math.max(0.0f, Math.min(1.0f, rem / (float) max));
+        int pct = Math.max(0, Math.min(100, Math.round(ratio * 100.0f)));
+        String text = pct + "%";
+        int rgb = MiniHudRenderer.durabilityGradientRgb(ratio);
+
+        Matrix3x2fStack pose = graphics.pose();
+        pose.pushMatrix();
+        pose.scale(DURABILITY_PCT_SCALE, DURABILITY_PCT_SCALE);
+
+        float invScale = 1.0f / DURABILITY_PCT_SCALE;
+        int centerX = Math.round((slotX + ITEM_SIZE * 0.5f) * invScale);
+        int textW = font.width(text);
+        int drawX = centerX - textW / 2;
+        int drawY = belowItem
+            ? Math.round((slotY + ITEM_SIZE - (showBar ? 0.5f : 1.0f)) * invScale)
+            : (Math.round((slotY + 0.5f) * invScale) - font.lineHeight);
+
+        graphics.text(font, text, drawX, drawY, 0xFF000000 | rgb, true);
         pose.popMatrix();
     }
 
@@ -491,7 +565,9 @@ public final class NametagHudRenderer {
         ItemStack stack,
         int slotX,
         int slotY,
-        boolean compact
+        boolean compact,
+        boolean hasPercentAbove,
+        boolean showBar
     ) {
         List<EnchantmentFormatter.EnchantEntry> enchants = EnchantmentFormatter.getEnchantmentTags(stack);
         if (enchants.isEmpty()) return;
@@ -505,9 +581,11 @@ public final class NametagHudRenderer {
         int lineStep = font.lineHeight + 1;
         int centerX = Math.round((slotX + ITEM_SIZE * 0.5f) * invScale);
         int leftX = Math.round((slotX + 0.5f) * invScale);
-        // Normal: centered above the item icon.
-        // Compact: anchored at each slot's bottom-left corner (right above durability bar), growing cleanly upward!
-        float anchorBottomY = compact ? (slotY + 11.5f) : (slotY - 1.5f);
+        // Normal: tightly docked above item icon (or tightly above the durability % row when Percentage/All is active).
+        // Compact: anchored at each slot's bottom-left corner, growing cleanly upward!
+        float anchorBottomY = compact
+            ? (showBar ? (slotY + 11.5f) : (slotY + 12.5f))
+            : (hasPercentAbove ? (slotY - 5.0f) : (slotY - 0.5f));
         int startY = Math.round(anchorBottomY * invScale) - enchants.size() * lineStep;
 
         for (int i = 0; i < enchants.size(); i++) {

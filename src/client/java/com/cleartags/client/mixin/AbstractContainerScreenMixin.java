@@ -206,6 +206,27 @@ public abstract class AbstractContainerScreenMixin extends Screen implements Con
         double my = event.y();
         if (!cleartags$isMouseOverSearchUi(mx, my)) {
             cleartags$unfocusSearchBox();
+            // Alt + Left-Click any hovered item slot -> copy item name directly into the container search box!
+            if (event.button() == InputConstants.MOUSE_BUTTON_LEFT
+                && event.hasAltDown()
+                && this.hoveredSlot != null
+                && this.hoveredSlot.hasItem()) {
+                String clean = ChatFormatting.stripFormatting(this.hoveredSlot.getItem().getHoverName().getString());
+                if (clean != null && !clean.isBlank()) {
+                    String queryName = clean.trim();
+                    ChestSearchManager.setQuery(queryName);
+                    this.cleartags$searchBox.setValue(queryName);
+                    if (this.cleartags$clearSearchBtn != null) {
+                        this.cleartags$clearSearchBtn.visible = true;
+                    }
+                    if (this.minecraft != null) {
+                        this.minecraft.getSoundManager().play(
+                            SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.15f)
+                        );
+                    }
+                    cir.setReturnValue(true);
+                }
+            }
             return;
         }
         if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return;

@@ -7,6 +7,7 @@ import com.cleartags.client.config.ClearTagsConfig.BlockSearchMode;
 import com.cleartags.client.config.ClearTagsConfig.BreakIndicatorMode;
 import com.cleartags.client.config.ClearTagsConfig.ChestAutoPruneMode;
 import com.cleartags.client.config.ClearTagsConfig.CropProtectMode;
+import com.cleartags.client.config.ClearTagsConfig.DurabilityDisplayMode;
 import com.cleartags.client.config.ClearTagsConfig.EnchantDisplayMode;
 import com.cleartags.client.config.ClearTagsConfig.FishReminderMode;
 import com.cleartags.client.config.ClearTagsConfig.HoverHighlightMode;
@@ -50,7 +51,7 @@ import java.util.function.Supplier;
  * - Smooth scrollable right content pane with section headers, custom toggle pills, cycle badges, sliders, and action buttons
  */
 public class ClearTagsConfigScreen extends Screen {
-    private static final String VERSION_LABEL = "v1.1.0c";
+    private static final String VERSION_LABEL = "v1.1.0";
     private static final int HEADER_H = 30;
     private static final int FOOTER_H = 22;
     private static final int SIDEBAR_W = 116;
@@ -198,6 +199,13 @@ public class ClearTagsConfigScreen extends Screen {
 
                 out.add(new SectionRow(tr("section.cleartags.nametags_elements")));
                 out.add(toggle("option.cleartags.show_items", "items armor equipment", () -> cfg.showItems, v -> cfg.showItems = v));
+                out.add(cycle(
+                    "option.cleartags.show_durability", "durability vanilla percentage bar all",
+                    DurabilityDisplayMode.values(), () -> cfg.durabilityDisplayMode,
+                    v -> cfg.durabilityDisplayMode = v,
+                    m -> tr(m.translationKey()),
+                    m -> m != DurabilityDisplayMode.OFF
+                ));
                 out.add(cycle(
                     "option.cleartags.show_enchants", "enchantments compact normal",
                     EnchantDisplayMode.values(), () -> cfg.enchantDisplayMode,
@@ -830,6 +838,14 @@ public class ClearTagsConfigScreen extends Screen {
             graphics.text(this.font, ch, cx, y, 0xFF000000 | rgb, true);
             cx += this.font.width(ch);
         }
+    }
+
+    @Override
+    public void removed() {
+        this.draggingSlider = null;
+        this.draggingScrollbar = false;
+        ClearTagsConfig.save();
+        super.removed();
     }
 
     @Override
