@@ -23,6 +23,7 @@ import com.cleartags.client.util.ChestSearchManager;
 import com.cleartags.client.util.TabFriendsHelper;
 import com.cleartags.client.util.WaypointManager;
 import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -51,7 +52,10 @@ import java.util.function.Supplier;
  * - Smooth scrollable right content pane with section headers, custom toggle pills, cycle badges, sliders, and action buttons
  */
 public class ClearTagsConfigScreen extends Screen {
-    private static final String VERSION_LABEL = "v1.1.0";
+    private static final String VERSION_LABEL = "v" + FabricLoader.getInstance()
+        .getModContainer("cleartags")
+        .map(c -> c.getMetadata().getVersion().getFriendlyString())
+        .orElse("1.1.1");
     private static final int HEADER_H = 30;
     private static final int FOOTER_H = 22;
     private static final int SIDEBAR_W = 116;

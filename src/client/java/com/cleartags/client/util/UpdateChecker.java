@@ -158,7 +158,7 @@ public final class UpdateChecker {
         return FabricLoader.getInstance()
             .getModContainer(ClearTagsClient.MOD_ID)
             .map(container -> container.getMetadata().getVersion().getFriendlyString())
-            .orElse("1.1.0");
+            .orElse("1.1.1");
     }
 
     private static String getStringOrNull(JsonObject obj, String key) {
