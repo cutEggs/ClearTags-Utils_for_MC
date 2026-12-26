@@ -319,6 +319,7 @@ public final class MiniHudRenderer {
         for (int i = 0; i < rows.size(); i++) {
             int ry = y + 3 + i * rowH;
             graphics.item(rows.get(i), x + 4, ry);
+            graphics.itemDecorations(font, rows.get(i), x + 4, ry);
             graphics.text(font, labels.get(i), x + 23, ry + 4, a | colors.get(i), true);
         }
 
@@ -388,6 +389,7 @@ public final class MiniHudRenderer {
             int iconX = colX + 2;
             int iconY = y + 7;
             graphics.item(st, iconX, iconY);
+            graphics.itemDecorations(font, st, iconX, iconY);
 
             if (st.isDamageableItem() && st.getMaxDamage() > 0) {
                 int max = st.getMaxDamage();
